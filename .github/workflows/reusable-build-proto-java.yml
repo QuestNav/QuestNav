@@ -50,8 +50,14 @@ jobs:
           extension: 'exe'
           classifier: 'linux-x86_64'
 
+      # SHA-256 computed from Maven Central; its published .sha1 matches the same file.
       - name: Setup QuickBuf
-        run: chmod +x ${{ steps.download-quickbuf.outputs.file }}
+        env:
+          QUICKBUF_FILE: ${{ steps.download-quickbuf.outputs.file }}
+          QUICKBUF_SHA256: 641f66130f048571ae44b7afb7756a46a69fa6d5c64c26bc39ce0cb385c2e8f8
+        run: |
+          echo "$QUICKBUF_SHA256  $QUICKBUF_FILE" | sha256sum -c -
+          chmod +x "$QUICKBUF_FILE"
 
       - name: Generate Java QuickBuffers
         run: |

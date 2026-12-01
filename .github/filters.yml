@@ -2,6 +2,7 @@
 # Generated proto code is not committed, so proto changes count as Java and C# changes.
 ci:
   - '.github/actions/**'
+  - '.github/scripts/**'
   - '.github/workflows/**'
   - '.github/filters.yml'
   - '.csharpierrc.json'

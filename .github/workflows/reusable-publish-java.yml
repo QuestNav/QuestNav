@@ -7,6 +7,14 @@ on:
         description: 'Version string to use (optional, auto-generated if not provided)'
         required: false
         type: string
+    # Callers must pass these names even though the selected environment supplies the values.
+    secrets:
+      PUBLISH_USERNAME:
+        description: 'Maven username for the selected environment'
+        required: true
+      PUBLISH_PASSWORD:
+        description: 'Maven password for the selected environment'
+        required: true
 
 env:
   GRADLE_OPTS: -Dorg.gradle.daemon=false -Dorg.gradle.workers.max=2

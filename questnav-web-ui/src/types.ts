@@ -126,6 +126,9 @@ export interface HeadsetStatus {
   // /video query parameters change these without saving them to the config.
   passthroughStreamFramerate: number | null
   passthroughStreamQuality: number | null
+  // Tag detector backend running (0 = libapriltag, 1 = NAPA), or null while the AprilTag
+  // detector is off. Differs from the saved detectorBackend when NAPA couldn't load.
+  runningTagDetectorBackend: number | null
 
   timestamp: number
 }

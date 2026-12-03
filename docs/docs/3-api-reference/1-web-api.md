@@ -114,7 +114,7 @@ The values shown are the defaults.
 | `fieldLayoutFile` | Selected field layout. |
 | `confidencePreset` | `0` Permissive, `1` Balanced, `2` Strict, `3` Debug. See [Kalman filter](../4-apriltag-tracking/4-kalman-filter.md#confidence-presets). |
 | `noiseScale` | AprilTag trust multiplier from 0.5 to 2.0. Higher values trust tags less. |
-| `detectorBackend` | Tag detector: `0` libapriltag, `1` NAPA. If NAPA's library can't load, libapriltag runs instead. |
+| `detectorBackend` | Tag detector: `0` libapriltag, `1` NAPA. If NAPA's library can't load, libapriltag runs instead, and `/api/status` reports it in `runningTagDetectorBackend`. If NAPA fails on a frame, that frame is skipped. |
 | `timestamp` | Unix time in seconds. |
 
 **Errors:** 500.
@@ -272,6 +272,7 @@ Live state. The app refreshes it three times a second.
 | `connectedClients` | Web clients seen in the last 30 seconds |
 | `passthroughResolutionLockedByAprilTag` | `true` while the AprilTag detector controls the camera resolution |
 | `effectivePassthroughResolution` | `{width, height}` the stream actually uses, or `null` |
+| `runningTagDetectorBackend` | Tag detector running: `0` libapriltag, `1` NAPA, or `null` while the AprilTag detector is off. Differs from the saved `detectorBackend` when NAPA couldn't load. |
 | `timestamp` | Unix seconds |
 
 ### GET /api/logs

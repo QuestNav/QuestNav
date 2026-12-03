@@ -42,6 +42,18 @@ namespace QuestNav.QuestNav.AprilTag
         /// <summary>The backend the user chose; the running detector may have fallen back.</summary>
         private TagDetectorBackend requestedBackend = TagDetectorBackend.APRILTAG;
 
+        /// <summary>
+        /// The backend actually detecting, or null while the detector is off. Differs from the
+        /// chosen backend when NAPA couldn't load. Main thread only.
+        /// </summary>
+        public TagDetectorBackend? RunningDetectorBackend =>
+            tagDetector switch
+            {
+                null => (TagDetectorBackend?)null,
+                NapaTagDetector => TagDetectorBackend.NAPA,
+                _ => TagDetectorBackend.APRILTAG,
+            };
+
         /// <summary>Detections of the current frame, reused across frames.</summary>
         private readonly List<TagDetection> detections = new List<TagDetection>();
 

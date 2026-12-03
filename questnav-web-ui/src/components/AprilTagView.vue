@@ -128,10 +128,18 @@
 
     <div class="settings-grid">
       <ConfigField title="Tag Detector"
-                   description="Which library finds tags in the camera image. Both feed the same pose solve and Kalman filter. If NAPA can't load, QuestNav uses libapriltag.">
+                   description="Which library finds tags in the camera image. Both feed the same pose solve and Kalman filter. If NAPA can't load, QuestNav uses libapriltag. If NAPA fails on a frame, that frame is skipped.">
         <template #badge>
           <span v-if="isDetectorBackendDirty" class="dirty-badge">●</span>
         </template>
+
+        <div v-if="detectorFallback" class="permissive-warning">
+          <span class="warning-icon">⚠️</span>
+          <span>
+            <strong>{{ detectorFallback.chosen }}</strong> couldn't load, so
+            <strong>{{ detectorFallback.running }}</strong> is detecting tags. The QuestNav log says why.
+          </span>
+        </div>
         <select :value="pendingMode.detectorBackend" @change="handleDetectorBackendChange">
           <option v-for="backend in DETECTOR_BACKENDS" :key="backend.value" :value="backend.value">
             {{ backend.label }}
@@ -225,7 +233,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, inject, onMounted } from 'vue'
+import { ref, computed, watch, inject, onMounted, onUnmounted } from 'vue'
 import { useConfigStore } from '../stores/config'
 import { configApi } from '../api/config'
 import { videoApi } from '../api/video'
@@ -395,6 +403,37 @@ const isConfidencePresetDirty = computed(() => userModifiedFields.value.has('con
 const isNoiseScaleDirty = computed(() => userModifiedFields.value.has('noiseScale'))
 const isDetectorBackendDirty = computed(() => userModifiedFields.value.has('detectorBackend'))
 
+// Backend the headset is actually running, polled from /api/status. It differs from the
+// saved choice when NAPA couldn't load and QuestNav fell back to libapriltag.
+const runningDetectorBackend = ref<number | null>(null)
+const savedDetectorBackend = computed(() => configStore.config?.aprilTagDetectorMode?.detectorBackend)
+const detectorFallback = computed(() => {
+  const running = runningDetectorBackend.value
+  const chosen = savedDetectorBackend.value
+  if (running === null || chosen === undefined || running === chosen) return null
+  const label = (value: number) => DETECTOR_BACKENDS.find(b => b.value === value)?.label ?? String(value)
+  return { chosen: label(chosen), running: label(running) }
+})
+
+// A status read right after saving can predate the switch, so skip it briefly
+let ignoreStatusUntil = 0
+watch(savedDetectorBackend, () => {
+  runningDetectorBackend.value = null
+  ignoreStatusUntil = Date.now() + 1000
+})
+
+let statusPollInterval: number | null = null
+
+async function pollDetectorStatus() {
+  if (!configStore.config?.enableAprilTagDetector || Date.now() < ignoreStatusUntil) return
+  try {
+    const status = await configApi.getHeadsetStatus()
+    if (Date.now() >= ignoreStatusUntil) runningDetectorBackend.value = status.runningTagDetectorBackend
+  } catch {
+    // Silently ignore; the global disconnect overlay handles connection loss.
+  }
+}
+
 // Friendly label for the AprilTag Trust slider value.
 const trustLabel = computed(() => {
   const v = pendingMode.value.noiseScale ?? 1.0
@@ -531,6 +570,8 @@ async function handleRestart() {
 }
 
 onMounted(async () => {
+  pollDetectorStatus()
+  statusPollInterval = setInterval(pollDetectorStatus, 2000) as unknown as number
   await Promise.all([loadFieldLayouts(), loadAprilTagVideoModes()])
   // Snapshot the saved field-layout value at first mount; this is treated as the
   // "currently active" layout for the running app session. Subsequent changes that
@@ -545,6 +586,12 @@ onMounted(async () => {
         stop()
       }
     })
+  }
+})
+
+onUnmounted(() => {
+  if (statusPollInterval !== null) {
+    clearInterval(statusPollInterval)
   }
 })
 

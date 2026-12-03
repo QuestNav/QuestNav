@@ -65,24 +65,11 @@ namespace QuestNav.Native.PoseLib
             return true;
         }
 
-        public PoseLibResult PoseLibSolve(AprilTagDetectionResults detections)
-        {
-            // Materialize the collection so the IReadOnlyList overload can iterate twice
-            // (once to count and once to fill the buffers).
-            var list = new List<AprilTagDetection>(detections.NumberOfDetections);
-            foreach (var detection in detections)
-            {
-                list.Add(detection);
-            }
-            return PoseLibSolve(list);
-        }
-
         /// <summary>
-        /// Overload that accepts a pre-filtered list of detections. Used by
-        /// <c>AprilTagManager.AprilTagFrameCaptureCoroutine</c> to drop ignored tag IDs
-        /// before solving without allocating a fake <see cref="AprilTagDetectionResults"/>.
+        /// Solves the camera pose from detections of tags in the field layout, from any
+        /// detector backend.
         /// </summary>
-        public PoseLibResult PoseLibSolve(IReadOnlyList<AprilTagDetection> detections)
+        public PoseLibResult PoseLibSolve(IReadOnlyList<TagDetection> detections)
         {
             int count = detections?.Count ?? 0;
             if (count == 0)

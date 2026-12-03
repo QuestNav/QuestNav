@@ -34,11 +34,11 @@ namespace QuestNav.QuestNav.AprilTag
         private readonly CameraResourceManager cameraArbiter;
         private readonly IConfigManager configManager;
 
-        // Detector and family are re-allocated on each enable. They are nullable because
-        // the disable path tears them down completely. Both AprilTagDetector.Dispose and
-        // Tag36h11.Dispose are idempotent guards so a second dispose is safe but wasteful.
-        private AprilTagDetector aprilTagDetector;
-        private AprilTagFamily aprilTagFamily;
+        // Created on each enable and disposed on disable, so null while disabled.
+        private ITagDetector tagDetector;
+
+        /// <summary>Detections of the current frame, reused across frames.</summary>
+        private readonly List<TagDetection> detections = new List<TagDetection>();
 
         private readonly PoseLibSolver poseLibSolver;
         private readonly MonoBehaviour coroutineHost;
@@ -52,7 +52,7 @@ namespace QuestNav.QuestNav.AprilTag
         /// <summary>
         /// Single source of truth for the detector lifecycle. The capture coroutine checks
         /// this on every iteration; setting it to false causes the next iteration to break
-        /// cleanly without touching the (about-to-be-disposed) detector or family.
+        /// cleanly without touching the (about-to-be-disposed) detector.
         /// </summary>
         private bool detectorActive;
 
@@ -216,22 +216,11 @@ namespace QuestNav.QuestNav.AprilTag
 
                 try
                 {
-                    // Allocate a fresh family each time. The detector takes ownership and
-                    // disposes it as part of AprilTagDetector.Dispose(); we intentionally
-                    // do NOT also call aprilTagFamily.Dispose() in the disable path to
-                    // avoid double-dispose.
-                    aprilTagFamily = new Tag36h11();
-                    aprilTagDetector = new AprilTagDetector();
-                    aprilTagDetector.AddFamily(aprilTagFamily);
+                    tagDetector = new LibAprilTagDetector();
                 }
                 catch (Exception ex)
                 {
-                    QueuedLogger.LogError(
-                        $"Failed to allocate AprilTag detector/family: {ex.Message}"
-                    );
-                    aprilTagDetector?.Dispose();
-                    aprilTagDetector = null;
-                    aprilTagFamily = null;
+                    QueuedLogger.LogError($"Failed to create the AprilTag detector: {ex.Message}");
                     return;
                 }
 
@@ -261,7 +250,7 @@ namespace QuestNav.QuestNav.AprilTag
                 }
 
                 // Flip the active flag FIRST so the coroutine breaks cleanly on its
-                // next iteration without touching the detector or family.
+                // next iteration without touching the detector.
                 detectorActive = false;
 
                 if (captureCoroutine != null)
@@ -283,8 +272,7 @@ namespace QuestNav.QuestNav.AprilTag
 
                 try
                 {
-                    // AprilTagDetector.Dispose disposes its registered family for us.
-                    aprilTagDetector?.Dispose();
+                    tagDetector?.Dispose();
                 }
                 catch (Exception ex)
                 {
@@ -292,8 +280,7 @@ namespace QuestNav.QuestNav.AprilTag
                         $"AprilTag detector disable: detector dispose failed: {ex.Message}"
                     );
                 }
-                aprilTagDetector = null;
-                aprilTagFamily = null;
+                tagDetector = null;
                 QueuedLogger.Log("AprilTagDetector Disabled");
             }
         }
@@ -356,7 +343,7 @@ namespace QuestNav.QuestNav.AprilTag
                 // Bail out cleanly if the detector was disabled between iterations. Checked
                 // BEFORE any cameraAccess / detector access so a torn-down detector cannot
                 // be touched on a coroutine that is mid-iteration when disable runs.
-                if (!detectorActive || aprilTagDetector == null)
+                if (!detectorActive || tagDetector == null)
                 {
                     yield break;
                 }
@@ -449,156 +436,138 @@ namespace QuestNav.QuestNav.AprilTag
                     continue;
                 }
 
-                var converted = ImageU8.FromPassthroughCamera(colors, actualW, actualH);
-
-                // ImageU8 returns null when the colors NativeArray is uninitialized or
-                // empty (e.g. the camera was just enabled and hasn't produced a frame yet).
-                // Skip this iteration cleanly instead of throwing inside Detect.
-                if (converted == null)
-                {
-                    yield return new WaitForSeconds(frameDelaySeconds);
-                    continue;
-                }
-
-                AprilTagDetectionResults results = null;
-                bool detectFailed = false;
+                bool detected;
                 try
                 {
-                    results = aprilTagDetector.Detect(converted);
+                    detected = tagDetector.Detect(colors, actualW, actualH, detections);
                 }
                 catch (Exception ex)
                 {
-                    QueuedLogger.LogError($"AprilTagDetector.Detect threw: {ex.Message}");
-                    detectFailed = true;
+                    QueuedLogger.LogError($"{tagDetector.Name} detection threw: {ex.Message}");
+                    detected = false;
                 }
-                if (detectFailed || results == null)
+
+                // False when the detector couldn't convert the frame or threw
+                if (!detected)
                 {
                     yield return new WaitForSeconds(frameDelaySeconds);
                     continue;
                 }
 
-                // No yields inside this block: StopCoroutine (AprilTag disabled) never resumes
-                // the coroutine, so the results would never be disposed
-                using (results)
+                // Apply two filters before counting / solving:
+                //   1) User's ignored-IDs blacklist (empty set keeps every detection).
+                //   2) Drop detections whose ID is not in the loaded field layout.
+                //      tag36h11 readily produces false positives at high resolution
+                //      (e.g. lab logs show ID 554 decoding from random texture). Such an
+                //      ID has no field corners, so PoseLib would reject the whole frame.
+                var kept = new List<TagDetection>(detections.Count);
+                int ignoredCount = 0;
+                int unknownIdCount = 0;
+                foreach (var detection in detections)
                 {
-                    // Apply two filters before counting / solving:
-                    //   1) User's ignored-IDs blacklist (empty set keeps every detection).
-                    //   2) Drop detections whose ID is not in the loaded field layout.
-                    //      tag36h11 readily produces false positives at high resolution
-                    //      (e.g. lab logs show ID 554 decoding from random texture). Such an
-                    //      ID has no field corners, so PoseLib would reject the whole frame.
-                    // Building the kept list in-line avoids allocating an AprilTagDetectionResults clone.
-                    var kept = new List<AprilTagDetection>(results.NumberOfDetections);
-                    int ignoredCount = 0;
-                    int unknownIdCount = 0;
-                    foreach (var detection in results)
+                    if (ignoredIdSet.Contains(detection.Id))
                     {
-                        if (ignoredIdSet.Contains(detection.Id))
-                        {
-                            ignoredCount++;
-                            continue;
-                        }
-                        if (!aprilTagFieldLayout.ContainsId(detection.Id))
-                        {
-                            unknownIdCount++;
-                            continue;
-                        }
-                        kept.Add(detection);
+                        ignoredCount++;
+                        continue;
                     }
-
-                    if (kept.Count >= minimumNumberOfTags)
+                    if (!aprilTagFieldLayout.ContainsId(detection.Id))
                     {
-                        QueuedLogger.Log(
-                            $"{kept.Count} usable tag(s) detected "
-                                + $"(ignore-set hides {ignoredCount}, "
-                                + $"unknown-IDs dropped {unknownIdCount})"
-                        );
+                        unknownIdCount++;
+                        continue;
+                    }
+                    kept.Add(detection);
+                }
 
-                        bool intrinsicsReady =
-                            (
-                                isLensOffsetInitialized
-                                && actualW == cachedWidth
-                                && actualH == cachedHeight
-                            ) || UpdateCameraIntrinsics(actualW, actualH);
+                if (kept.Count >= minimumNumberOfTags)
+                {
+                    QueuedLogger.Log(
+                        $"{kept.Count} usable tag(s) detected "
+                            + $"(ignore-set hides {ignoredCount}, "
+                            + $"unknown-IDs dropped {unknownIdCount})"
+                    );
 
-                        var poseLibResult = intrinsicsReady
-                            ? poseLibSolver.PoseLibSolve(kept)
-                            : null;
+                    bool intrinsicsReady =
+                        (
+                            isLensOffsetInitialized
+                            && actualW == cachedWidth
+                            && actualH == cachedHeight
+                        ) || UpdateCameraIntrinsics(actualW, actualH);
 
-                        if (poseLibResult != null)
+                    var poseLibResult = intrinsicsReady ? poseLibSolver.PoseLibSolve(kept) : null;
+
+                    if (poseLibResult != null)
+                    {
+                        // Convert PoseLib's field-to-camera pose into the camera's pose on the field
+                        Pose3d cameraPose = Conversions.CvToFrc(poseLibResult.CameraPose);
+
+                        // Step back from the lens to the headset center, in the camera's own frame
+                        Pose3d headsetPose = cameraPose.TransformBy(camToHeadset);
+
+                        // Only tags that fit the solve count toward the two-tag floor
+                        int tagCount = poseLibResult.SupportingTags;
+                        double inlierRatio =
+                            (poseLibResult.TotalPoints > 0)
+                                ? poseLibResult.AcceptedPoints / poseLibResult.TotalPoints
+                                : 0.0;
+
+                        // Mean headset-to-tag distance (not distance from the field origin)
+                        double avgTagDistance = 0.0;
+                        int distanceSamples = 0;
+                        foreach (var det in kept)
                         {
-                            // Convert PoseLib's field-to-camera pose into the camera's pose on the field
-                            Pose3d cameraPose = Conversions.CvToFrc(poseLibResult.CameraPose);
+                            var tagPose = aprilTagFieldLayout.GetTagPose(det.Id);
+                            avgTagDistance += tagPose.Translation.GetDistance(
+                                headsetPose.Translation
+                            );
+                            distanceSamples++;
+                        }
+                        if (distanceSamples > 0)
+                        {
+                            avgTagDistance /= distanceSamples;
+                        }
 
-                            // Step back from the lens to the headset center, in the camera's own frame
-                            Pose3d headsetPose = cameraPose.TransformBy(camToHeadset);
+                        if (avgTagDistance > maxDistance)
+                        {
+                            QueuedLogger.Log(
+                                $"AprilTag observation rejected: avgTagDistance={avgTagDistance:F2}m "
+                                    + $"> maxDistance={maxDistance:F2}m"
+                            );
+                        }
+                        else
+                        {
+                            // Dynamic std devs: uncertainty scales with distance^2 and decreases with tag count.
+                            // The user-tunable noiseScale multiplier (0.5x = high trust, 2.0x = low trust)
+                            // applies on top of the base; smaller std-dev = the KF trusts the AprilTag
+                            // measurement more relative to VIO.
+                            double stdDevFactor =
+                                (avgTagDistance * avgTagDistance) / Math.Max(1, tagCount);
+                            double linearStdDev =
+                                VioAprilTagPoseEstimatorConstants.MULTI_TAG_LINEAR_STD_DEV_BASE
+                                * noiseScale
+                                * stdDevFactor;
+                            var dynamicStdDevs = DenseMatrix.OfArray(
+                                new[,]
+                                {
+                                    { linearStdDev },
+                                    { linearStdDev },
+                                    { linearStdDev * 2.0 },
+                                }
+                            );
 
-                            // Only tags that fit the solve count toward the two-tag floor
-                            int tagCount = poseLibResult.SupportingTags;
-                            double inlierRatio =
-                                (poseLibResult.TotalPoints > 0)
-                                    ? poseLibResult.AcceptedPoints / poseLibResult.TotalPoints
-                                    : 0.0;
+                            vioAprilTagPoseEstimator.AddAprilTagObservation(
+                                headsetPose.Translation,
+                                headsetPose.Rotation,
+                                captureTimestamp,
+                                dynamicStdDevs,
+                                tagCount,
+                                inlierRatio
+                            );
 
-                            // Mean headset-to-tag distance (not distance from the field origin)
-                            double avgTagDistance = 0.0;
-                            int distanceSamples = 0;
-                            foreach (var det in kept)
-                            {
-                                var tagPose = aprilTagFieldLayout.GetTagPose(det.Id);
-                                avgTagDistance += tagPose.Translation.GetDistance(
-                                    headsetPose.Translation
-                                );
-                                distanceSamples++;
-                            }
-                            if (distanceSamples > 0)
-                            {
-                                avgTagDistance /= distanceSamples;
-                            }
-
-                            if (avgTagDistance > maxDistance)
-                            {
-                                QueuedLogger.Log(
-                                    $"AprilTag observation rejected: avgTagDistance={avgTagDistance:F2}m "
-                                        + $"> maxDistance={maxDistance:F2}m"
-                                );
-                            }
-                            else
-                            {
-                                // Dynamic std devs: uncertainty scales with distance^2 and decreases with tag count.
-                                // The user-tunable noiseScale multiplier (0.5x = high trust, 2.0x = low trust)
-                                // applies on top of the base; smaller std-dev = the KF trusts the AprilTag
-                                // measurement more relative to VIO.
-                                double stdDevFactor =
-                                    (avgTagDistance * avgTagDistance) / Math.Max(1, tagCount);
-                                double linearStdDev =
-                                    VioAprilTagPoseEstimatorConstants.MULTI_TAG_LINEAR_STD_DEV_BASE
-                                    * noiseScale
-                                    * stdDevFactor;
-                                var dynamicStdDevs = DenseMatrix.OfArray(
-                                    new[,]
-                                    {
-                                        { linearStdDev },
-                                        { linearStdDev },
-                                        { linearStdDev * 2.0 },
-                                    }
-                                );
-
-                                vioAprilTagPoseEstimator.AddAprilTagObservation(
-                                    headsetPose.Translation,
-                                    headsetPose.Rotation,
-                                    captureTimestamp,
-                                    dynamicStdDevs,
-                                    tagCount,
-                                    inlierRatio
-                                );
-
-                                QueuedLogger.Log(
-                                    $"PoseLib estimate: Pos({headsetPose.X:F3}, {headsetPose.Y:F3}, {headsetPose.Z:F3}) "
-                                        + $"tags={tagCount}/{kept.Count} inliers={poseLibResult.AcceptedPoints}/{poseLibResult.TotalPoints} "
-                                        + $"ratio={inlierRatio:F2} dist={avgTagDistance:F2}m stdDev={linearStdDev:F4}"
-                                );
-                            }
+                            QueuedLogger.Log(
+                                $"PoseLib estimate: Pos({headsetPose.X:F3}, {headsetPose.Y:F3}, {headsetPose.Z:F3}) "
+                                    + $"tags={tagCount}/{kept.Count} inliers={poseLibResult.AcceptedPoints}/{poseLibResult.TotalPoints} "
+                                    + $"ratio={inlierRatio:F2} dist={avgTagDistance:F2}m stdDev={linearStdDev:F4}"
+                            );
                         }
                     }
                 }

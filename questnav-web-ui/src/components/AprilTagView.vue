@@ -118,15 +118,27 @@
     </ConfigField>
   </div>
 
-  <!-- Advanced disclosure (Tier 3). Hidden by default. Houses the Phase-2 correction
-       Confidence Preset and the AprilTag Trust slider. Both apply immediately on
-       Apply (no restart). The Permissive / Debug warning banners live INSIDE the
+  <!-- Advanced disclosure (Tier 3). Hidden by default. Houses the tag detector
+       choice, the Phase-2 correction Confidence Preset and the AprilTag Trust slider. All
+       apply immediately on Apply (no restart). The Permissive / Debug warning banners live INSIDE the
        Confidence Preset card so they're visually attached to their trigger and don't
        break the grid layout. -->
   <details v-if="configStore.config?.enableAprilTagDetector" class="advanced-disclosure">
     <summary>Advanced</summary>
 
     <div class="settings-grid">
+      <ConfigField title="Tag Detector"
+                   description="Which library finds tags in the camera image. Both feed the same pose solve and Kalman filter. If NAPA can't load, QuestNav uses libapriltag.">
+        <template #badge>
+          <span v-if="isDetectorBackendDirty" class="dirty-badge">●</span>
+        </template>
+        <select :value="pendingMode.detectorBackend" @change="handleDetectorBackendChange">
+          <option v-for="backend in DETECTOR_BACKENDS" :key="backend.value" :value="backend.value">
+            {{ backend.label }}
+          </option>
+        </select>
+      </ConfigField>
+
       <ConfigField title="Confidence Preset"
                    description="Gating for ongoing pose corrections after the initial lock. Tighter presets reject more observations but produce a more conservative pose."
                    control-class="confidence-preset-control">
@@ -239,6 +251,12 @@ const CONFIDENCE_PRESETS = [
   { value: 3, label: 'Debug', summary: '2 tags, 60% inlier' }
 ]
 
+// Mirrors Config.TagDetectorBackend on the server (0 = APRILTAG, 1 = NAPA).
+const DETECTOR_BACKENDS = [
+  { value: 0, label: 'libapriltag' },
+  { value: 1, label: 'NAPA' }
+]
+
 // Use mock store if available (for testing), otherwise use real store
 const injectedStore = inject('configStore', null)
 const configStore = injectedStore || (window as any).__MOCK_CONFIG_STORE__ || useConfigStore()
@@ -254,7 +272,8 @@ const pendingMode = ref<AprilTagDetectorMode>({
   minimumNumberOfTags: 2,
   fieldLayoutFile: '2026-rebuilt-welded.json',
   confidencePreset: 1,
-  noiseScale: 1.0
+  noiseScale: 1.0,
+  detectorBackend: 0
 })
 
 // FRC tag36h11 IDs in current use never exceed ~40; clamp to 50 for headroom.
@@ -287,6 +306,9 @@ watch(() => configStore.config?.aprilTagDetectorMode, (newMode) => {
       }
       if (!userModifiedFields.value.has('noiseScale') && newMode.noiseScale !== undefined) {
         updated.noiseScale = newMode.noiseScale
+      }
+      if (!userModifiedFields.value.has('detectorBackend') && newMode.detectorBackend !== undefined) {
+        updated.detectorBackend = newMode.detectorBackend
       }
 
       pendingMode.value = updated
@@ -371,6 +393,7 @@ const isIgnoredIdsFieldDirty = computed(() => {
 
 const isConfidencePresetDirty = computed(() => userModifiedFields.value.has('confidencePreset'))
 const isNoiseScaleDirty = computed(() => userModifiedFields.value.has('noiseScale'))
+const isDetectorBackendDirty = computed(() => userModifiedFields.value.has('detectorBackend'))
 
 // Friendly label for the AprilTag Trust slider value.
 const trustLabel = computed(() => {
@@ -536,6 +559,15 @@ function handleConfidencePresetChange(event: Event) {
   if (!isNaN(value)) {
     pendingMode.value.confidencePreset = value
     userModifiedFields.value.add('confidencePreset')
+  }
+}
+
+function handleDetectorBackendChange(event: Event) {
+  const target = event.target as HTMLSelectElement
+  const value = parseInt(target.value)
+  if (!isNaN(value)) {
+    pendingMode.value.detectorBackend = value
+    userModifiedFields.value.add('detectorBackend')
   }
 }
 

@@ -7,12 +7,14 @@ using Meta.XR;
 using QuestNav.Camera;
 using QuestNav.Config;
 using QuestNav.Native.AprilTag;
+using QuestNav.Native.Napa;
 using QuestNav.Native.PoseLib;
 using QuestNav.QuestNav.Estimation;
 using QuestNav.QuestNav.Geometry;
 using QuestNav.Utils;
 using Unity.Collections;
 using UnityEngine;
+using TagDetectorBackend = QuestNav.Config.Config.TagDetectorBackend;
 
 namespace QuestNav.QuestNav.AprilTag
 {
@@ -36,6 +38,9 @@ namespace QuestNav.QuestNav.AprilTag
 
         // Created on each enable and disposed on disable, so null while disabled.
         private ITagDetector tagDetector;
+
+        /// <summary>The backend the user chose; the running detector may have fallen back.</summary>
+        private TagDetectorBackend requestedBackend = TagDetectorBackend.APRILTAG;
 
         /// <summary>Detections of the current frame, reused across frames.</summary>
         private readonly List<TagDetection> detections = new List<TagDetection>();
@@ -102,6 +107,7 @@ namespace QuestNav.QuestNav.AprilTag
             configManager.OnAprilTagDetectorModeChanged += OnAprilTagDetectorModeChanged;
             configManager.OnAprilTagConfidencePresetChanged += OnAprilTagConfidencePresetChanged;
             configManager.OnAprilTagNoiseScaleChanged += OnAprilTagNoiseScaleChanged;
+            configManager.OnAprilTagDetectorBackendChanged += OnAprilTagDetectorBackendChanged;
 
             // The camera restarts on a resolution change, so recompute the image-space
             // intrinsics and lens offset from the new session before the next solve.
@@ -138,6 +144,69 @@ namespace QuestNav.QuestNav.AprilTag
         {
             // ConfigManager has already clamped to [0.5, 2.0]; keep the field in sync.
             noiseScale = scale;
+        }
+
+        /// <summary>
+        /// Called when the user picks another tag detector. A running detector is replaced
+        /// right away; both this event and the capture coroutine run on the main thread, so
+        /// the coroutine never sees a disposed detector.
+        /// </summary>
+        private void OnAprilTagDetectorBackendChanged(TagDetectorBackend backend)
+        {
+            requestedBackend = backend;
+            if (!detectorActive || tagDetector == null)
+                return;
+
+            ITagDetector replacement;
+            try
+            {
+                replacement = CreateDetector(backend);
+            }
+            catch (Exception ex)
+            {
+                QueuedLogger.LogError(
+                    $"Failed to switch detectors; keeping {tagDetector.Name}: {ex.Message}"
+                );
+                return;
+            }
+            var previous = tagDetector;
+            tagDetector = replacement;
+            try
+            {
+                previous.Dispose();
+            }
+            catch (Exception ex)
+            {
+                QueuedLogger.LogError(
+                    $"Failed to dispose the {previous.Name} detector: {ex.Message}"
+                );
+            }
+        }
+
+        /// <summary>
+        /// Creates the requested backend. If NAPA can't be created for any reason (a build
+        /// without libnapa, or a mismatched version), falls back to libapriltag so localization
+        /// keeps working.
+        /// </summary>
+        private static ITagDetector CreateDetector(TagDetectorBackend backend)
+        {
+            if (backend == TagDetectorBackend.NAPA)
+            {
+                try
+                {
+                    var napa = new NapaTagDetector();
+                    QueuedLogger.Log("Using the NAPA tag detector");
+                    return napa;
+                }
+                catch (Exception ex)
+                {
+                    QueuedLogger.LogError(
+                        $"NAPA tag detector unavailable ({ex.Message}); using libapriltag"
+                    );
+                }
+            }
+            QueuedLogger.Log("Using the libapriltag tag detector");
+            return new LibAprilTagDetector();
         }
 
         /// <summary>
@@ -216,7 +285,7 @@ namespace QuestNav.QuestNav.AprilTag
 
                 try
                 {
-                    tagDetector = new LibAprilTagDetector();
+                    tagDetector = CreateDetector(requestedBackend);
                 }
                 catch (Exception ex)
                 {

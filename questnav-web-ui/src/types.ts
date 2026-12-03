@@ -32,6 +32,7 @@ export interface AprilTagDetectorMode {
   // Advanced disclosure controls.
   confidencePreset?: number  // 0 = Permissive, 1 = Balanced, 2 = Strict, 3 = Debug (2 tags, 60% inlier, benchtop only)
   noiseScale?: number        // [0.5, 2.0]; 0.5 = high trust in AprilTag, 2.0 = low trust
+  detectorBackend?: number   // 0 = libapriltag, 1 = NAPA
 }
 
 export interface AprilTagFieldLayoutEntry {

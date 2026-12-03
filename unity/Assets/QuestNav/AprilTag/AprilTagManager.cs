@@ -330,7 +330,7 @@ namespace QuestNav.QuestNav.AprilTag
             }
 
             frameDelaySeconds = 1.0f / configuration.Framerate;
-            frameSchedule.PeriodSeconds = 1.0 / configuration.Framerate;
+            frameSchedule.RateHz = configuration.Framerate;
             // Rebuild the ignore set on each config change. The capture coroutine reads
             // ignoredIdSet on every frame; replacing the reference atomically is safe
             // because both reads and writes happen on the Unity main thread (the coroutine
@@ -390,14 +390,13 @@ namespace QuestNav.QuestNav.AprilTag
 
                 // Detect only on frames the schedule picks by exposure time, so the rate
                 // doesn't depend on how long detection takes
-                double exposureSeconds =
-                    cameraAccess.Timestamp.Ticks / (double)TimeSpan.TicksPerSecond;
-                if (!frameSchedule.IsDue(exposureSeconds))
+                long exposureTicks = cameraAccess.Timestamp.Ticks;
+                if (!frameSchedule.IsDue(exposureTicks))
                 {
                     yield return null;
                     continue;
                 }
-                frameSchedule.Take(exposureSeconds);
+                frameSchedule.Take(exposureTicks);
 
                 // Use hardware exposure time to build a capture timestamp in the
                 // Time.timeAsDouble domain. Timestamp is UTC, so it must pair with UtcNow;

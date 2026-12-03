@@ -6,33 +6,47 @@ namespace QuestNav.Tests
 {
     public class FrameScheduleTests
     {
+        private const long Second = TimeSpan.TicksPerSecond;
+
+        /// <summary>A realistic UTC exposure time, in ticks since year 1.</summary>
+        private const long Start = 63_900_000_000 * Second;
+
+        private static long Ticks(double seconds) => (long)Math.Round(seconds * Second);
+
         /// <summary>
-        /// Feeds a camera running at <paramref name="cameraHz"/> for one simulated minute,
-        /// starting at a realistic UTC exposure time, and returns the detected frames per second.
+        /// Feeds a camera running at <paramref name="cameraHz"/> for <paramref name="seconds"/>,
+        /// starting at a realistic UTC exposure time, and returns how many frames were detected.
         /// </summary>
-        private static double DetectedRate(
+        private static int DetectedFrames(
             double cameraHz,
             int targetHz,
+            double seconds,
             double jitterSeconds = 0,
             int seed = 1
         )
         {
-            var schedule = new FrameSchedule { PeriodSeconds = 1.0 / targetHz };
+            var schedule = new FrameSchedule { RateHz = targetHz };
             var random = new Random(seed);
-            double start = 63_900_000_000.0;
-            int frames = (int)(60 * cameraHz);
+            int frames = (int)(seconds * cameraHz);
             int taken = 0;
             for (int i = 0; i < frames; i++)
             {
                 double jitter = (random.NextDouble() * 2 - 1) * jitterSeconds;
-                double exposure = start + i / cameraHz + jitter;
+                long exposure = Start + Ticks(i / cameraHz + jitter);
                 if (!schedule.IsDue(exposure))
                     continue;
                 schedule.Take(exposure);
                 taken++;
             }
-            return taken / 60.0;
+            return taken;
         }
+
+        private static double DetectedRate(
+            double cameraHz,
+            int targetHz,
+            double jitterSeconds = 0,
+            int seed = 1
+        ) => DetectedFrames(cameraHz, targetHz, 60, jitterSeconds, seed) / 60.0;
 
         [TestCase(60, 30, 30)]
         [TestCase(60, 15, 15)]
@@ -53,31 +67,38 @@ namespace QuestNav.Tests
             Assert.AreEqual(targetHz, DetectedRate(cameraHz, targetHz, jitterSeconds: 0.002), 0.2);
         }
 
+        [TestCase(60, 30)]
+        [TestCase(60, 24)]
+        public void DoesNotDriftOverAnHour(double cameraHz, int targetHz)
+        {
+            Assert.AreEqual(3600 * targetHz, DetectedFrames(cameraHz, targetHz, 3600));
+        }
+
         [Test]
         public void FirstFrameIsAlwaysDue()
         {
-            var schedule = new FrameSchedule { PeriodSeconds = 1.0 / 30 };
-            Assert.IsTrue(schedule.IsDue(63_900_000_000.0));
+            var schedule = new FrameSchedule { RateHz = 30 };
+            Assert.IsTrue(schedule.IsDue(Start));
         }
 
         [Test]
         public void ReanchorsAfterAStallOrAJump()
         {
-            const double period = 1.0 / 30;
-            var schedule = new FrameSchedule { PeriodSeconds = period };
-            double t = 63_900_000_000.0;
+            const long period = Second / 30;
+            var schedule = new FrameSchedule { RateHz = 30 };
+            long t = Start;
             schedule.Take(t);
             Assert.IsFalse(schedule.IsDue(t + period / 2));
 
             // A stall: the next frame is late, and the one a period after it is due again
-            double late = t + 1.0;
+            long late = t + Second;
             Assert.IsTrue(schedule.IsDue(late));
             schedule.Take(late);
             Assert.IsFalse(schedule.IsDue(late + period / 2));
             Assert.IsTrue(schedule.IsDue(late + period));
 
             // The wall clock stepping back is not mistaken for an early frame
-            double stepped = late - 5.0;
+            long stepped = late - 5 * Second;
             Assert.IsTrue(schedule.IsDue(stepped));
             schedule.Take(stepped);
             Assert.IsTrue(schedule.IsDue(stepped + period));
@@ -86,14 +107,14 @@ namespace QuestNav.Tests
         [Test]
         public void PeriodChangesApplyAtTheNextFrame()
         {
-            var schedule = new FrameSchedule { PeriodSeconds = 1.0 / 15 };
-            double t = 63_900_000_000.0;
+            var schedule = new FrameSchedule { RateHz = 15 };
+            long t = Start;
             schedule.Take(t);
-            Assert.IsFalse(schedule.IsDue(t + 1.0 / 60));
+            Assert.IsFalse(schedule.IsDue(t + Second / 60));
 
-            schedule.PeriodSeconds = 1.0 / 60;
+            schedule.RateHz = 60;
             Assert.IsTrue(
-                schedule.IsDue(t + 1.0 / 60),
+                schedule.IsDue(t + Second / 60),
                 "a faster rate does not wait out the old period"
             );
         }
@@ -101,45 +122,45 @@ namespace QuestNav.Tests
         [Test]
         public void RateChangeCountsFromALateFrame()
         {
-            const double period = 1.0 / 30;
-            var schedule = new FrameSchedule { PeriodSeconds = period };
-            double t = 63_900_000_000.0;
+            const long period = Second / 30;
+            var schedule = new FrameSchedule { RateHz = 30 };
+            long t = Start;
             schedule.Take(t);
             // A late frame still fills the slot at t + period
-            double late = t + 3.0 / 60;
+            long late = t + 3 * Second / 60;
             Assert.IsTrue(schedule.IsDue(late));
             schedule.Take(late);
 
-            schedule.PeriodSeconds = 1.0 / 15;
-            Assert.IsFalse(schedule.IsDue(t + 6.0 / 60), "only 50 ms after the late frame");
-            Assert.IsTrue(schedule.IsDue(late + 1.0 / 15));
+            schedule.RateHz = 15;
+            Assert.IsFalse(schedule.IsDue(t + 6 * Second / 60), "only 50 ms after the late frame");
+            Assert.IsTrue(schedule.IsDue(late + Second / 15));
         }
 
         [Test]
         public void SameRateKeepsThePhase()
         {
-            const double period = 1.0 / 30;
-            var schedule = new FrameSchedule { PeriodSeconds = period };
-            double t = 63_900_000_000.0;
+            const long period = Second / 30;
+            var schedule = new FrameSchedule { RateHz = 30 };
+            long t = Start;
             schedule.Take(t);
-            schedule.Take(t + 3.0 / 60);
+            schedule.Take(t + 3 * Second / 60);
 
             // Config events set the period again without changing it
-            schedule.PeriodSeconds = period;
+            schedule.RateHz = 30;
             Assert.IsTrue(schedule.IsDue(t + 2 * period));
         }
 
         [Test]
         public void SlowerRateWaitsTheNewPeriod()
         {
-            var schedule = new FrameSchedule { PeriodSeconds = 1.0 / 60 };
-            double t = 63_900_000_000.0;
+            var schedule = new FrameSchedule { RateHz = 60 };
+            long t = Start;
             schedule.Take(t);
 
-            schedule.PeriodSeconds = 1.0 / 15;
-            Assert.IsFalse(schedule.IsDue(t + 1.0 / 60));
-            Assert.IsFalse(schedule.IsDue(t + 3.0 / 60));
-            Assert.IsTrue(schedule.IsDue(t + 4.0 / 60));
+            schedule.RateHz = 15;
+            Assert.IsFalse(schedule.IsDue(t + Second / 60));
+            Assert.IsFalse(schedule.IsDue(t + 3 * Second / 60));
+            Assert.IsTrue(schedule.IsDue(t + 4 * Second / 60));
         }
     }
 }

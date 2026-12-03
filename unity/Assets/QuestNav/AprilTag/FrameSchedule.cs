@@ -8,9 +8,9 @@ namespace QuestNav.QuestNav.AprilTag
     /// </summary>
     /// <remarks>
     /// The camera delivers frames on a fixed grid, so 30 Hz takes every second 60 Hz frame.
-    /// The schedule advances by whole periods, so a rate that doesn't divide the camera's rate,
-    /// such as 24 Hz, still averages out. It re-anchors on the current frame after a stall or
-    /// a timestamp jump.
+    /// Slots are counted from an anchor frame in whole ticks, so a rate that doesn't divide the
+    /// camera's rate, such as 24 Hz, still averages out and long runs don't drift. It re-anchors
+    /// on the current frame after a stall or a timestamp jump.
     /// </remarks>
     public sealed class FrameSchedule
     {
@@ -18,47 +18,66 @@ namespace QuestNav.QuestNav.AprilTag
         /// How far ahead of its slot a frame may arrive and still be taken, to absorb timestamp
         /// jitter. Well under one frame at 60 Hz.
         /// </summary>
-        private const double ToleranceSeconds = 0.004;
+        private static readonly long ToleranceTicks = TimeSpan.FromMilliseconds(4).Ticks;
 
-        private double nextExposureSeconds = double.NegativeInfinity;
-        private double lastTakenExposureSeconds = double.NegativeInfinity;
-        private double periodSeconds;
+        private int rateHz;
+        private bool anchored;
+        private long anchorTicks;
+        private long slotsSinceAnchor;
+        private long lastTakenTicks;
 
         /// <summary>
-        /// Target time between detected frames, in seconds. A change re-anchors the next slot
-        /// one new period after the last frame taken; setting the same value keeps the phase.
+        /// Target detections per second. A change re-anchors the next slot one new period after
+        /// the last frame taken; setting the same value keeps the phase.
         /// </summary>
-        public double PeriodSeconds
+        public int RateHz
         {
-            get => periodSeconds;
+            get => rateHz;
             set
             {
-                if (value == periodSeconds)
+                if (value <= 0)
+                    throw new ArgumentOutOfRangeException(nameof(value), value, "Must be positive");
+                if (value == rateHz)
                     return;
-                periodSeconds = value;
-                nextExposureSeconds = lastTakenExposureSeconds + value;
+                rateHz = value;
+                if (anchored)
+                    Anchor(lastTakenTicks);
             }
         }
 
+        private long PeriodTicks => TimeSpan.TicksPerSecond / rateHz;
+
+        // Computed from the anchor each time, so rounding never accumulates
+        private long NextTicks => anchorTicks + slotsSinceAnchor * TimeSpan.TicksPerSecond / rateHz;
+
         /// <summary>
-        /// Whether the frame exposed at <paramref name="exposureSeconds"/> should be detected.
+        /// Whether the frame exposed at <paramref name="exposureTicks"/> should be detected.
         /// </summary>
-        public bool IsDue(double exposureSeconds)
+        public bool IsDue(long exposureTicks)
         {
-            double early = nextExposureSeconds - exposureSeconds;
+            if (!anchored)
+                return true;
+            long early = NextTicks - exposureTicks;
             // Due unless it arrived early for its slot; more than a period early means the
             // timestamps jumped back, and Take re-anchors on it
-            return early <= ToleranceSeconds || early > PeriodSeconds;
+            return early <= ToleranceTicks || early > PeriodTicks;
         }
 
         /// <summary>Advances the schedule past a frame that <see cref="IsDue"/> accepted.</summary>
-        public void Take(double exposureSeconds)
+        public void Take(long exposureTicks)
         {
-            double early = nextExposureSeconds - exposureSeconds;
-            bool onSchedule = Math.Abs(early) <= PeriodSeconds;
-            nextExposureSeconds =
-                (onSchedule ? nextExposureSeconds : exposureSeconds) + PeriodSeconds;
-            lastTakenExposureSeconds = exposureSeconds;
+            if (anchored && Math.Abs(NextTicks - exposureTicks) <= PeriodTicks)
+                slotsSinceAnchor++;
+            else
+                Anchor(exposureTicks);
+            lastTakenTicks = exposureTicks;
+        }
+
+        private void Anchor(long ticks)
+        {
+            anchored = true;
+            anchorTicks = ticks;
+            slotsSinceAnchor = 1;
         }
     }
 }

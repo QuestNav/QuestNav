@@ -11,34 +11,15 @@ using QuestNav.Utils;
 namespace QuestNav.Network
 {
     /// <summary>
-    /// Result of one local address lookup.
-    /// </summary>
-    public readonly struct LocalAddressLookup
-    {
-        /// <summary>Source address the routing table picks for outbound traffic, or null.</summary>
-        public readonly IPAddress Preferred;
-
-        /// <summary>Addresses assigned to this host, in any order.</summary>
-        public readonly IReadOnlyList<IPAddress> Candidates;
-
-        public LocalAddressLookup(IPAddress preferred, IReadOnlyList<IPAddress> candidates)
-        {
-            Preferred = preferred;
-            Candidates = candidates ?? Array.Empty<IPAddress>();
-        }
-    }
-
-    /// <summary>
     /// Tracks the headset's local IPv4 address without blocking the caller.
     /// Lookups run on the thread pool with at most one in flight; results are applied and
     /// <see cref="Changed"/> is raised only from <see cref="Poll"/>, on the caller's thread.
     /// </summary>
     /// <remarks>
-    /// Selection: the routing table's preferred address wins when known. Otherwise the
-    /// current address is kept while the host still has it, so reordered results never
-    /// switch addresses; a new address is the lowest usable one, link-local last.
-    /// A lookup that throws keeps the current address and retries at the next refresh;
-    /// a successful lookup without a usable address clears it.
+    /// The address is the one the routing table picks for traffic to the robot, so with USB
+    /// Ethernet and Wi-Fi both up it is the address the robot sees. Without a route, the current
+    /// address is kept while the headset still has it. A lookup that throws keeps the current
+    /// address and retries at the next refresh.
     /// </remarks>
     public sealed class LocalAddressMonitor
     {
@@ -48,22 +29,34 @@ namespace QuestNav.Network
         /// <summary>How long to wait after a lookup completes before starting the next.</summary>
         public const double DefaultRefreshSeconds = 5.0;
 
-        private readonly Func<LocalAddressLookup> lookup;
+        /// <summary>Probed while no robot address is known, so the default route decides.</summary>
+        private static readonly IPAddress DefaultRouteTarget = IPAddress.Parse("8.8.8.8");
+
+        private readonly Func<IPAddress, IPAddress> routeSource;
+        private readonly Func<IEnumerable<IPAddress>> assignedAddresses;
         private readonly Func<double> clock;
         private readonly double refreshSeconds;
-        private Task<LocalAddressLookup> inFlight;
-        private double nextLookupAt;
+        private Task<IPAddress> inFlight;
+        private IPAddress inFlightTarget;
+        private double nextLookupAt = double.NegativeInfinity;
         private bool lookupFailing;
+        private IPAddress robotAddress;
 
-        /// <param name="lookup">Blocking lookup, run off the calling thread</param>
+        /// <param name="routeSource">
+        /// Source address for traffic to a target, or null when there is no route. Run off the
+        /// calling thread.
+        /// </param>
+        /// <param name="assignedAddresses">The headset's current addresses. Run off the calling thread.</param>
         /// <param name="clock">Monotonic time in seconds</param>
         public LocalAddressMonitor(
-            Func<LocalAddressLookup> lookup = null,
+            Func<IPAddress, IPAddress> routeSource = null,
+            Func<IEnumerable<IPAddress>> assignedAddresses = null,
             Func<double> clock = null,
             double refreshSeconds = DefaultRefreshSeconds
         )
         {
-            this.lookup = lookup ?? LookupSystemAddresses;
+            this.routeSource = routeSource ?? RouteSourceAddress;
+            this.assignedAddresses = assignedAddresses ?? InterfaceAddresses;
             if (clock == null)
             {
                 var stopwatch = Stopwatch.StartNew();
@@ -71,7 +64,6 @@ namespace QuestNav.Network
             }
             this.clock = clock;
             this.refreshSeconds = refreshSeconds;
-            nextLookupAt = double.NegativeInfinity;
         }
 
         /// <summary>
@@ -80,12 +72,38 @@ namespace QuestNav.Network
         public string Address { get; private set; }
 
         /// <summary>
+        /// The robot's address, or null to use the default route. A change is looked up at the
+        /// next <see cref="Poll"/>.
+        /// </summary>
+        public IPAddress RobotAddress
+        {
+            get => robotAddress;
+            set
+            {
+                if (Equals(value, robotAddress))
+                    return;
+                robotAddress = value;
+                nextLookupAt = double.NegativeInfinity;
+            }
+        }
+
+        /// <summary>
         /// Raised from <see cref="Poll"/> when <see cref="Address"/> changes; null means lost.
         /// </summary>
         public event Action<string> Changed;
 
         /// <summary>The running lookup, if any. Exposed for tests.</summary>
         internal Task InFlightLookup => inFlight;
+
+        /// <summary>The robot's address on the FRC network, 10.TE.AM.2, or null for an invalid team.</summary>
+        public static IPAddress RobotAddressForTeam(int teamNumber)
+        {
+            if (teamNumber <= 0 || teamNumber > 25599)
+                return null;
+            return new IPAddress(
+                new byte[] { 10, (byte)(teamNumber / 100), (byte)(teamNumber % 100), 2 }
+            );
+        }
 
         /// <summary>
         /// Applies a finished lookup and starts the next one when due. Never waits for a lookup.
@@ -98,17 +116,25 @@ namespace QuestNav.Network
                     return;
                 var finished = inFlight;
                 inFlight = null;
-                nextLookupAt = clock() + refreshSeconds;
+                // A robot address set during the lookup is looked up right away
+                nextLookupAt = Equals(inFlightTarget, robotAddress)
+                    ? clock() + refreshSeconds
+                    : double.NegativeInfinity;
                 Apply(finished);
             }
 
             if (clock() >= nextLookupAt)
             {
-                inFlight = Task.Run(lookup);
+                var target = robotAddress;
+                string current = Address;
+                inFlightTarget = target;
+                inFlight = Task.Run(() =>
+                    Select(routeSource(target ?? DefaultRouteTarget), current, assignedAddresses)
+                );
             }
         }
 
-        private void Apply(Task<LocalAddressLookup> finished)
+        private void Apply(Task<IPAddress> finished)
         {
             if (finished.Status != TaskStatus.RanToCompletion)
             {
@@ -116,7 +142,6 @@ namespace QuestNav.Network
                 var error = finished.Exception;
                 if (!lookupFailing)
                 {
-                    // Flattened, so every source's error is logged, not just the wrapper's
                     string reason =
                         error == null
                             ? "canceled"
@@ -133,9 +158,7 @@ namespace QuestNav.Network
             }
             lookupFailing = false;
 
-            var result = finished.Result;
-            var selected = Select(Address, result.Preferred, result.Candidates);
-            string next = selected?.ToString();
+            string next = finished.Result?.ToString();
             if (next == Address)
                 return;
 
@@ -144,28 +167,20 @@ namespace QuestNav.Network
         }
 
         /// <summary>
-        /// Chooses the address to report. Deterministic for a given input set.
+        /// The route's source address when usable, otherwise the current address while the
+        /// headset still has it, otherwise null.
         /// </summary>
         internal static IPAddress Select(
+            IPAddress routeSource,
             string current,
-            IPAddress preferred,
-            IReadOnlyList<IPAddress> candidates
+            Func<IEnumerable<IPAddress>> assignedAddresses
         )
         {
-            if (IsUsable(preferred))
-                return preferred;
-
-            IPAddress best = null;
-            foreach (var address in candidates)
-            {
-                if (!IsUsable(address))
-                    continue;
-                if (current != null && address.ToString() == current)
-                    return address;
-                if (best == null || Compare(address, best) < 0)
-                    best = address;
-            }
-            return best;
+            if (IsUsable(routeSource))
+                return routeSource;
+            if (current == null)
+                return null;
+            return assignedAddresses().FirstOrDefault(a => IsUsable(a) && a.ToString() == current);
         }
 
         /// <summary>True for an IPv4 address other than loopback, unspecified, or broadcast.</summary>
@@ -179,100 +194,11 @@ namespace QuestNav.Network
                 && !(b[0] == 255 && b[1] == 255 && b[2] == 255 && b[3] == 255);
         }
 
-        private static bool IsLinkLocal(byte[] b) => b[0] == 169 && b[1] == 254;
-
-        private static int Compare(IPAddress x, IPAddress y)
-        {
-            byte[] a = x.GetAddressBytes();
-            byte[] b = y.GetAddressBytes();
-            int linkLocal = IsLinkLocal(a).CompareTo(IsLinkLocal(b));
-            if (linkLocal != 0)
-                return linkLocal;
-            for (int i = 0; i < a.Length; i++)
-            {
-                if (a[i] != b[i])
-                    return a[i].CompareTo(b[i]);
-            }
-            return 0;
-        }
-
-        private static LocalAddressLookup LookupSystemAddresses() =>
-            Lookup(RouteSourceAddress, InterfaceAddresses, HostNameAddresses);
-
         /// <summary>
-        /// Lookup policy. A usable route source address is returned without consulting the
-        /// slower sources. Otherwise up interfaces are enumerated, then the host name is
-        /// resolved if enumeration fails or finds no usable address. "No address" is reported
-        /// only when the route answered "unreachable" and an address source answered with
-        /// nothing usable; any other outcome without an address throws, so the current
-        /// address is kept.
+        /// Source address for traffic to <paramref name="target"/>, or null when there is no
+        /// route. Connecting a UDP socket only selects a route, so no packets are sent.
         /// </summary>
-        /// <param name="route">Route source address, or null when there is no route. Throws on other errors.</param>
-        /// <param name="interfaces">IPv4 addresses of up interfaces. Throws when unsupported.</param>
-        /// <param name="hostName">Addresses of the host name. Throws on resolver errors.</param>
-        internal static LocalAddressLookup Lookup(
-            Func<IPAddress> route,
-            Func<IReadOnlyList<IPAddress>> interfaces,
-            Func<IReadOnlyList<IPAddress>> hostName
-        )
-        {
-            IPAddress preferred = null;
-            Exception routeError = null;
-            try
-            {
-                preferred = route();
-                if (IsUsable(preferred))
-                    return new LocalAddressLookup(preferred, null);
-            }
-            catch (Exception e)
-            {
-                routeError = e;
-            }
-
-            IReadOnlyList<IPAddress> candidates = null;
-            Exception interfaceError = null;
-            try
-            {
-                candidates = interfaces();
-            }
-            catch (Exception e)
-            {
-                interfaceError = e;
-            }
-
-            // Some platforms list no usable interface address instead of throwing, so the host
-            // name is tried whenever the interfaces gave nothing usable
-            Exception hostNameError = null;
-            if (candidates == null || Select(null, null, candidates) == null)
-            {
-                try
-                {
-                    candidates = hostName();
-                }
-                catch (Exception e)
-                {
-                    hostNameError = e;
-                }
-            }
-
-            // Without candidates, or after a route error, finding nothing is a failure, not a
-            // genuine loss, so the current address is kept
-            if (
-                candidates == null
-                || (routeError != null && Select(null, null, candidates) == null)
-            )
-                throw new AggregateException(
-                    "No local address was found",
-                    new[] { routeError, interfaceError, hostNameError }.Where(e => e != null)
-                );
-            return new LocalAddressLookup(preferred, candidates);
-        }
-
-        /// <summary>
-        /// Source address of the default IPv4 route, or null when there is no route.
-        /// Connecting a UDP socket only selects a route, so no packets are sent.
-        /// </summary>
-        private static IPAddress RouteSourceAddress()
+        private static IPAddress RouteSourceAddress(IPAddress target)
         {
             try
             {
@@ -281,35 +207,26 @@ namespace QuestNav.Network
                     SocketType.Dgram,
                     ProtocolType.Udp
                 );
-                socket.Connect(new IPEndPoint(IPAddress.Parse("8.8.8.8"), 65530));
+                socket.Connect(new IPEndPoint(target, 65530));
                 return (socket.LocalEndPoint as IPEndPoint)?.Address;
             }
-            catch (SocketException e) when (IsNoRoute(e.SocketErrorCode))
+            catch (SocketException e)
+                when (e.SocketErrorCode == SocketError.NetworkUnreachable
+                    || e.SocketErrorCode == SocketError.HostUnreachable
+                    || e.SocketErrorCode == SocketError.NetworkDown
+                    || e.SocketErrorCode == SocketError.AddressNotAvailable
+                )
             {
                 return null;
             }
         }
 
-        private static bool IsNoRoute(SocketError error) =>
-            error == SocketError.NetworkUnreachable
-            || error == SocketError.HostUnreachable
-            || error == SocketError.NetworkDown
-            || error == SocketError.AddressNotAvailable;
-
-        private static IReadOnlyList<IPAddress> InterfaceAddresses()
-        {
-            var addresses = new List<IPAddress>();
-            foreach (var networkInterface in NetworkInterface.GetAllNetworkInterfaces())
-            {
-                if (networkInterface.OperationalStatus != OperationalStatus.Up)
-                    continue;
-                foreach (var unicast in networkInterface.GetIPProperties().UnicastAddresses)
-                    addresses.Add(unicast.Address);
-            }
-            return addresses;
-        }
-
-        private static IReadOnlyList<IPAddress> HostNameAddresses() =>
-            Dns.GetHostAddresses(Dns.GetHostName());
+        private static IEnumerable<IPAddress> InterfaceAddresses() =>
+            NetworkInterface
+                .GetAllNetworkInterfaces()
+                .Where(i => i.OperationalStatus == OperationalStatus.Up)
+                .SelectMany(i => i.GetIPProperties().UnicastAddresses)
+                .Select(u => u.Address)
+                .ToList();
     }
 }

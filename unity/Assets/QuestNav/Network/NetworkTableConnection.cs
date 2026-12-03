@@ -1,4 +1,6 @@
 using System;
+using System.Net;
+using System.Net.Sockets;
 using QuestNav.Config;
 using QuestNav.Core;
 using QuestNav.Native.NTCore;
@@ -369,6 +371,7 @@ namespace QuestNav.Network
             );
             teamNumberSet = true;
             ipAddressSet = false;
+            localAddress.RobotAddress = LocalAddressMonitor.RobotAddressForTeam(teamNumber);
         }
 
         /// <summary>
@@ -393,6 +396,12 @@ namespace QuestNav.Network
             );
             ipAddressSet = true;
             teamNumberSet = false;
+            // A host name override leaves the default route to pick the address
+            localAddress.RobotAddress =
+                IPAddress.TryParse(ipOverride, out var robot)
+                && robot.AddressFamily == AddressFamily.InterNetwork
+                    ? robot
+                    : null;
         }
 
         /// <summary>

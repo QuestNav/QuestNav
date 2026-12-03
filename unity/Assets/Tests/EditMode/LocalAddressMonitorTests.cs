@@ -11,23 +11,21 @@ namespace QuestNav.Tests
 {
     public class LocalAddressMonitorTests
     {
-        private static IPAddress Ip(string s) => IPAddress.Parse(s);
+        private static IPAddress Ip(string s) => s == null ? null : IPAddress.Parse(s);
 
-        private static LocalAddressLookup Hosts(IPAddress preferred, params string[] candidates) =>
-            new LocalAddressLookup(preferred, Array.ConvertAll(candidates, Ip));
-
-        /// <summary>Scripted lookup: each call takes the next result, optionally gated.</summary>
-        private sealed class Resolver
+        /// <summary>Scripted network: each route lookup takes the next result, optionally gated.</summary>
+        private sealed class Network
         {
-            public readonly Queue<Func<LocalAddressLookup>> Script =
-                new Queue<Func<LocalAddressLookup>>();
+            public readonly Queue<Func<IPAddress>> Routes = new Queue<Func<IPAddress>>();
+            public readonly List<IPAddress> Targets = new List<IPAddress>();
+            public IPAddress[] Assigned = Array.Empty<IPAddress>();
             public int Calls,
                 Active,
                 MaxActive,
                 ThreadId = -1;
             public ManualResetEventSlim Gate = new ManualResetEventSlim(true);
 
-            public LocalAddressLookup Lookup()
+            public IPAddress Route(IPAddress target)
             {
                 Interlocked.Increment(ref Calls);
                 int active = Interlocked.Increment(ref Active);
@@ -38,7 +36,9 @@ namespace QuestNav.Tests
                 {
                     // Bounded, so a Poll that waits for the lookup fails the test instead of hanging
                     Gate.Wait(TimeSpan.FromSeconds(5));
-                    return Script.Dequeue()();
+                    lock (Targets)
+                        Targets.Add(target);
+                    return Routes.Dequeue()();
                 }
                 finally
                 {
@@ -49,7 +49,7 @@ namespace QuestNav.Tests
 
         private sealed class Harness
         {
-            public readonly Resolver Resolver = new Resolver();
+            public readonly Network Network = new Network();
             public double Now;
             public readonly LocalAddressMonitor Monitor;
             public readonly List<string> Changes = new List<string>();
@@ -57,7 +57,12 @@ namespace QuestNav.Tests
 
             public Harness()
             {
-                Monitor = new LocalAddressMonitor(Resolver.Lookup, () => Now, refreshSeconds: 5);
+                Monitor = new LocalAddressMonitor(
+                    Network.Route,
+                    () => Network.Assigned,
+                    () => Now,
+                    refreshSeconds: 5
+                );
                 Monitor.Changed += a =>
                 {
                     Changes.Add(a ?? "none");
@@ -65,9 +70,12 @@ namespace QuestNav.Tests
                 };
             }
 
-            public void Next(LocalAddressLookup result) => Resolver.Script.Enqueue(() => result);
+            public void Route(string source) => Network.Routes.Enqueue(() => Ip(source));
 
-            public void NextThrows(Exception e) => Resolver.Script.Enqueue(() => throw e);
+            public void RouteThrows(Exception e) => Network.Routes.Enqueue(() => throw e);
+
+            public void Assign(params string[] addresses) =>
+                Network.Assigned = Array.ConvertAll(addresses, Ip);
 
             /// <summary>Starts a worker lookup, waits for it to finish, then polls to apply it.</summary>
             public void Cycle()
@@ -83,83 +91,117 @@ namespace QuestNav.Tests
             public string History => string.Join(" -> ", Changes);
         }
 
-        [Test]
-        public void ReorderedResultsDoNotAlternate()
+        [TestCase(5152, "10.51.52.2")]
+        [TestCase(254, "10.2.54.2")]
+        [TestCase(1, "10.0.1.2")]
+        [TestCase(12345, "10.123.45.2")]
+        [TestCase(25599, "10.255.99.2")]
+        [TestCase(0, null)]
+        [TestCase(-1, null)]
+        [TestCase(25600, null)]
+        public void RobotAddressForTeam(int team, string expected)
         {
-            var h = new Harness();
-            h.Next(Hosts(null, "192.168.1.2", "10.0.0.2"));
-            h.Next(Hosts(null, "192.168.1.2", "10.0.0.2"));
-            h.Next(Hosts(null, "10.0.0.2", "192.168.1.2"));
-            h.Next(Hosts(null, "192.168.1.2", "10.0.0.2"));
-            for (int i = 0; i < 4; i++)
-                h.Cycle();
-            Assert.AreEqual("10.0.0.2", h.History);
-
-            // The current address is kept while the host still has it, even if a lower one appears
-            h.Next(Hosts(null, "10.0.0.1", "192.168.1.2", "10.0.0.2"));
-            h.Cycle();
-            Assert.AreEqual("10.0.0.2", h.History);
+            Assert.AreEqual(Ip(expected), LocalAddressMonitor.RobotAddressForTeam(team));
         }
 
         [Test]
-        public void PrefersRouteAddressAndIgnoresUnusableOnes()
+        public void ProbesTowardTheRobot()
         {
             var h = new Harness();
-            h.Next(Hosts(null, "127.0.0.1", "0.0.0.0", "255.255.255.255", "::1", "fe80::1"));
+            h.Route("192.168.1.20");
             h.Cycle();
-            Assert.IsEmpty(h.Changes);
-            Assert.IsNull(h.Monitor.Address);
+            Assert.AreEqual(Ip("8.8.8.8"), h.Network.Targets[0], "default route without a robot");
 
-            h.Next(Hosts(Ip("127.0.0.1"), "169.254.3.4", "172.22.11.2"));
+            // USB Ethernet on the robot network, Wi-Fi with internet as the default route
+            h.Monitor.RobotAddress = Ip("10.51.52.2");
+            h.Route("10.51.52.11");
             h.Cycle();
-            Assert.AreEqual("172.22.11.2", h.History, "link-local is used last");
-
-            h.Next(Hosts(Ip("10.12.34.5"), "172.22.11.2"));
-            h.Cycle();
-            h.Next(Hosts(Ip("10.12.34.5"), "172.22.11.2", "10.12.34.5"));
-            h.Cycle();
-            Assert.AreEqual("172.22.11.2 -> 10.12.34.5", h.History);
-
-            // Route temporarily unknown: the current address stays while the host still has it
-            h.Next(Hosts(null, "172.22.11.2", "10.12.34.5"));
-            h.Cycle();
-            Assert.AreEqual("10.12.34.5", h.Monitor.Address);
+            Assert.AreEqual(Ip("10.51.52.2"), h.Network.Targets[1]);
+            Assert.AreEqual("192.168.1.20 -> 10.51.52.11", h.History);
         }
 
         [Test]
-        public void LookupErrorsKeepTheAddressAndLossClearsIt()
+        public void RobotAddressChangeLooksUpAgainRightAway()
         {
             var h = new Harness();
-            h.Next(Hosts(Ip("10.0.0.5")));
+            h.Network.Gate = new ManualResetEventSlim(false);
+            h.Route("192.168.1.20");
+            h.Monitor.Poll();
+            var first = h.Monitor.InFlightLookup;
+            SpinWait.SpinUntil(() => h.Network.Active == 1, 2000);
+
+            // Set while the default-route lookup is running
+            h.Monitor.RobotAddress = Ip("10.51.52.2");
+            h.Network.Gate.Set();
+            SpinWait.SpinUntil(() => first.IsCompleted, 2000);
+            h.Route("10.51.52.11");
+            h.Monitor.Poll();
+            var second = h.Monitor.InFlightLookup;
+            Assert.IsNotNull(second, "the new target doesn't wait a refresh");
+            SpinWait.SpinUntil(() => second.IsCompleted, 2000);
+            h.Monitor.Poll();
+            Assert.AreEqual("192.168.1.20 -> 10.51.52.11", h.History);
+
+            // Setting the same address again doesn't start a lookup early
+            h.Monitor.RobotAddress = Ip("10.51.52.2");
+            h.Monitor.Poll();
+            Assert.IsNull(h.Monitor.InFlightLookup);
+        }
+
+        [Test]
+        public void KeepsTheAddressWithoutARouteWhileTheHeadsetHasIt()
+        {
+            var h = new Harness();
+            h.Route("10.51.52.11");
             h.Cycle();
-            h.NextThrows(new SocketException((int)SocketError.HostNotFound));
-            h.NextThrows(new InvalidOperationException("resolver broke"));
+
+            h.Assign("192.168.1.20", "10.51.52.11");
+            h.Route(null);
+            h.Cycle();
+            h.Route("127.0.0.1");
+            h.Cycle();
+            Assert.AreEqual("10.51.52.11", h.History, "kept while assigned");
+
+            h.Assign("192.168.1.20");
+            h.Route(null);
+            h.Cycle();
+            Assert.AreEqual("10.51.52.11 -> none", h.History, "no route and no longer assigned");
+
+            h.Route(null);
+            h.Cycle();
+            Assert.AreEqual("10.51.52.11 -> none", h.History, "no address is not picked at random");
+        }
+
+        [Test]
+        public void LookupErrorsKeepTheAddress()
+        {
+            var h = new Harness();
+            h.Route("10.0.0.5");
+            h.Cycle();
+            h.RouteThrows(new SocketException((int)SocketError.AccessDenied));
+            h.RouteThrows(new InvalidOperationException("broke"));
             h.Cycle();
             h.Cycle();
             Assert.AreEqual("10.0.0.5", h.Monitor.Address);
 
-            h.Next(Hosts(Ip("10.0.0.6")));
+            h.Route("10.0.0.6");
             h.Cycle();
-            h.Next(Hosts(null));
-            h.Cycle();
-            h.Next(Hosts(Ip("10.0.0.6")));
-            h.Cycle();
-            Assert.AreEqual("10.0.0.5 -> 10.0.0.6 -> none -> 10.0.0.6", h.History);
+            Assert.AreEqual("10.0.0.5 -> 10.0.0.6", h.History);
 
             int pollingThread = Environment.CurrentManagedThreadId;
             Assert.IsTrue(h.ChangeThreads.TrueForAll(t => t == pollingThread), "raised by Poll");
-            Assert.AreNotEqual(pollingThread, h.Resolver.ThreadId, "lookup runs off the thread");
+            Assert.AreNotEqual(pollingThread, h.Network.ThreadId, "lookup runs off the thread");
         }
 
         [Test]
         public void SlowLookupNeverBlocksOrOverlaps()
         {
             var h = new Harness();
-            h.Resolver.Gate = new ManualResetEventSlim(false);
-            h.Next(Hosts(Ip("10.0.0.7")));
+            h.Network.Gate = new ManualResetEventSlim(false);
+            h.Route("10.0.0.7");
             h.Monitor.Poll();
             var slow = h.Monitor.InFlightLookup;
-            SpinWait.SpinUntil(() => h.Resolver.Active == 1, 2000);
+            SpinWait.SpinUntil(() => h.Network.Active == 1, 2000);
 
             var watch = Stopwatch.StartNew();
             for (int i = 0; i < 100; i++)
@@ -168,11 +210,11 @@ namespace QuestNav.Tests
                 h.Monitor.Poll();
             }
             Assert.Less(watch.ElapsedMilliseconds, 500, "Poll waited for the lookup");
-            Assert.AreEqual(1, h.Resolver.Calls);
+            Assert.AreEqual(1, h.Network.Calls);
             Assert.AreSame(slow, h.Monitor.InFlightLookup);
             Assert.IsNull(h.Monitor.Address);
 
-            h.Resolver.Gate.Set();
+            h.Network.Gate.Set();
             SpinWait.SpinUntil(() => slow.IsCompleted, 2000);
             Assert.IsEmpty(h.Changes, "results wait for Poll");
             h.Monitor.Poll();
@@ -182,113 +224,11 @@ namespace QuestNav.Tests
             h.Now += 4.9;
             h.Monitor.Poll();
             Assert.IsNull(h.Monitor.InFlightLookup, "next lookup waits for the refresh interval");
-            h.Next(Hosts(Ip("10.0.0.7")));
+            h.Route("10.0.0.7");
             h.Now += 0.1;
             h.Monitor.Poll();
             Assert.IsNotNull(h.Monitor.InFlightLookup);
-            Assert.AreEqual(1, h.Resolver.MaxActive);
-        }
-
-        [Test]
-        public void SelectionIgnoresInputOrder()
-        {
-            var forward = LocalAddressMonitor.Select(
-                null,
-                null,
-                new[] { Ip("192.168.0.9"), Ip("10.1.1.1"), Ip("169.254.0.1") }
-            );
-            var reverse = LocalAddressMonitor.Select(
-                null,
-                null,
-                new[] { Ip("169.254.0.1"), Ip("10.1.1.1"), Ip("192.168.0.9") }
-            );
-            Assert.AreEqual(Ip("10.1.1.1"), forward);
-            Assert.AreEqual(forward, reverse);
-        }
-
-        [Test]
-        public void LookupPolicy()
-        {
-            int interfaceCalls = 0,
-                hostNameCalls = 0;
-            Func<IReadOnlyList<IPAddress>> Interfaces(params string[] a) =>
-                () =>
-                {
-                    interfaceCalls++;
-                    return Array.ConvertAll(a, Ip);
-                };
-            Func<IReadOnlyList<IPAddress>> HostName(params string[] a) =>
-                () =>
-                {
-                    hostNameCalls++;
-                    return Array.ConvertAll(a, Ip);
-                };
-            Func<IReadOnlyList<IPAddress>> Fails(SocketError e) =>
-                () => throw new SocketException((int)e);
-            Func<IReadOnlyList<IPAddress>> unsupported = () =>
-            {
-                interfaceCalls++;
-                throw new PlatformNotSupportedException();
-            };
-            Func<IPAddress> Route(string a) => () => a == null ? null : Ip(a);
-            Func<IPAddress> routeFails = () =>
-                throw new SocketException((int)SocketError.AccessDenied);
-            IPAddress Selected(LocalAddressLookup r) =>
-                LocalAddressMonitor.Select(null, r.Preferred, r.Candidates);
-
-            // A usable route answer skips the slower sources entirely
-            var r = LocalAddressMonitor.Lookup(
-                Route("10.0.0.9"),
-                Interfaces("10.0.0.1"),
-                HostName("10.0.0.2")
-            );
-            Assert.AreEqual(Ip("10.0.0.9"), r.Preferred);
-            Assert.AreEqual(0, interfaceCalls + hostNameCalls);
-
-            // No route: interfaces supply the address and DNS is not consulted
-            r = LocalAddressMonitor.Lookup(
-                Route(null),
-                Interfaces("127.0.0.1", "172.22.11.2"),
-                HostName("10.0.0.2")
-            );
-            Assert.AreEqual(Ip("172.22.11.2"), Selected(r));
-            Assert.AreEqual(0, hostNameCalls);
-
-            // No route, no interface address and no host name address is a successful "none"
-            r = LocalAddressMonitor.Lookup(Route(null), Interfaces("127.0.0.1"), HostName());
-            Assert.IsNull(Selected(r));
-
-            // Interfaces that list nothing usable fall back to the host name
-            r = LocalAddressMonitor.Lookup(Route(null), Interfaces(), HostName("10.0.0.4"));
-            Assert.AreEqual(Ip("10.0.0.4"), Selected(r));
-
-            // Enumeration unsupported: the host name is the fallback
-            r = LocalAddressMonitor.Lookup(Route(null), unsupported, HostName("10.0.0.2"));
-            Assert.AreEqual(Ip("10.0.0.2"), Selected(r));
-            r = LocalAddressMonitor.Lookup(Route(null), unsupported, HostName("127.0.0.1"));
-            Assert.IsNull(Selected(r));
-
-            // A resolver error after an empty enumeration is still a successful "none"
-            r = LocalAddressMonitor.Lookup(Route(null), Interfaces(), Fails(SocketError.TryAgain));
-            Assert.IsNull(Selected(r));
-
-            // Errors are not "none": they throw so the monitor keeps the current address
-            Assert.Throws<AggregateException>(() =>
-                LocalAddressMonitor.Lookup(Route(null), unsupported, Fails(SocketError.TryAgain))
-            );
-            Assert.Throws<AggregateException>(() =>
-                LocalAddressMonitor.Lookup(routeFails, Interfaces(), HostName())
-            );
-            r = LocalAddressMonitor.Lookup(routeFails, Interfaces("10.0.0.3"), HostName());
-            Assert.AreEqual(Ip("10.0.0.3"), Selected(r));
-
-            // Every source's error is kept for the log
-            var error = Assert.Throws<AggregateException>(() =>
-                LocalAddressMonitor.Lookup(routeFails, unsupported, HostName("127.0.0.1"))
-            );
-            Assert.AreEqual(2, error.InnerExceptions.Count);
-            Assert.IsInstanceOf<SocketException>(error.InnerExceptions[0]);
-            Assert.IsInstanceOf<PlatformNotSupportedException>(error.InnerExceptions[1]);
+            Assert.AreEqual(1, h.Network.MaxActive);
         }
     }
 }

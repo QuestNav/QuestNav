@@ -27,9 +27,9 @@ namespace QuestNav.Native.Napa
             // sampling stride is min_tag_px * 3 / 32, so 22 to 31 keep a 2 px stride and 21 or
             // less samples every pixel, at several times the cost
             min_tag_px = 22,
-            // NAPA's tag36h11 default (its docs/detection.md): a third corrected bit needs the
-            // three wrong cells to touch, as real damage does. libapriltag here corrects 2
-            max_hamming = 3,
+            // Matches libapriltag here. NAPA's default of 3 finds more damaged tags, but a false
+            // positive costs more than a missed tag
+            max_hamming = 2,
             min_contrast = 20,
             min_border_cells = 22,
             sharpening_x100 = 25,

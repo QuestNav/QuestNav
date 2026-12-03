@@ -18,8 +18,9 @@ namespace QuestNav.Native.AprilTag
         /// <summary>
         /// Detects tags in the first <paramref name="width"/> x <paramref name="height"/> pixels
         /// of a bottom-up passthrough readback and replaces the contents of
-        /// <paramref name="detections"/>. Returns false when the frame could not be converted;
-        /// throws when the native detector fails.
+        /// <paramref name="detections"/>. The caller checks that <paramref name="colors"/> holds
+        /// that many pixels. Returns false when the frame could not be converted; throws when the
+        /// native detector fails.
         /// </summary>
         bool Detect(
             NativeArray<Color32> colors,

@@ -46,13 +46,6 @@ namespace QuestNav.Native.AprilTag
             if (detector == null)
                 throw new ObjectDisposedException(nameof(LibAprilTagDetector));
             detections.Clear();
-            if (
-                !colors.IsCreated
-                || width <= 0
-                || height <= 0
-                || colors.Length < (long)width * height
-            )
-                return false;
 
             // Null if the native image couldn't be allocated
             var image = ImageU8.FromPassthroughCamera(colors, width, height);

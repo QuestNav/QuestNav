@@ -31,9 +31,11 @@ flowchart TD
 
 ## Step 1: Frame Capture
 
-The detection loop is a Unity coroutine (`AprilTagFrameCaptureCoroutine`). It waits `1 / framerate` seconds
-between frames (30 fps by default) and skips iterations where the camera has not delivered a new frame, so it never
-runs faster than the camera. Each cycle:
+The detection loop is a Unity coroutine (`AprilTagFrameCaptureCoroutine`) that checks for a new camera frame every
+Unity frame. A `FrameSchedule` picks which frames to detect on from their exposure times, at the configured rate (30
+fps by default), so detection time no longer adds a full wait after each frame; detection still has to fit within a
+period to keep the rate. The loop never runs faster than the camera, and it waits `1 / framerate` seconds only while
+the camera is off or after a frame it couldn't use. Each cycle:
 
 1. Builds the **capture timestamp** in the app's `Time.timeAsDouble` clock from the camera's exposure time:
    `now - (UtcNow - cameraAccess.Timestamp)`, with the age clamped to 0 to 0.5 s. The Kalman filter fuses the

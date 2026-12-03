@@ -36,13 +36,6 @@ namespace QuestNav.Native.Napa
             if (core == null)
                 throw new ObjectDisposedException(nameof(NapaTagDetector));
             detections.Clear();
-            if (
-                !colors.IsCreated
-                || width <= 0
-                || height <= 0
-                || colors.Length < (long)width * height
-            )
-                return false;
 
             int pixels = width * height;
 

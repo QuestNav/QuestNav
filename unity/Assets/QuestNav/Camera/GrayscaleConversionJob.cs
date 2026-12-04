@@ -10,7 +10,10 @@ namespace QuestNav.Camera
         [ReadOnly]
         public NativeArray<byte> Source;
 
+        // Each index writes its whole row, outside the single element a parallel-for job may
+        // write by default. Rows don't overlap, so the writes never race
         [WriteOnly]
+        [NativeDisableParallelForRestriction]
         public NativeArray<byte> Destination;
         public int Width;
         public int Height;

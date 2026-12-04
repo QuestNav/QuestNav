@@ -79,6 +79,9 @@ jobs:
       github.ref == 'refs/heads/main'
     needs: [build-java]
     uses: ./.github/workflows/reusable-publish-java.yml
+    secrets:
+      PUBLISH_USERNAME: ${{ secrets.PUBLISH_USERNAME }}
+      PUBLISH_PASSWORD: ${{ secrets.PUBLISH_PASSWORD }}
 
 # ----------------------- C# ----------------------- #
   build-proto-csharp:

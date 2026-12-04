@@ -152,6 +152,9 @@ jobs:
     uses: ./.github/workflows/reusable-publish-java.yml
     with:
       version: ${{ inputs.version }}
+    secrets:
+      PUBLISH_USERNAME: ${{ secrets.PUBLISH_USERNAME }}
+      PUBLISH_PASSWORD: ${{ secrets.PUBLISH_PASSWORD }}
 
   # A skipped publish-docs (no docs changes) must not skip the release, but the
   # signed APK and vendor JSON it uploads must exist.

@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Security.Cryptography;
 using MathNet.Filtering.Kalman;
 using MathNet.Numerics.LinearAlgebra;
 using MathNet.Numerics.LinearAlgebra.Double;
+using QuestNav.Protos.Generated;
 using QuestNav.QuestNav.Geometry;
 using QuestNav.Utils;
 
@@ -17,9 +19,22 @@ namespace QuestNav.QuestNav.Estimation
         /// <summary>True after the first accepted AprilTag observation has aligned the VIO frame to FRC.</summary>
         bool HasInitialAlignment { get; }
 
+        /// <summary>What <see cref="EstimatedPose"/> is referenced to.</summary>
+        AlignmentState AlignmentState { get; }
+
+        /// <summary>
+        /// Changes whenever <see cref="EstimatedPose"/> is re-placed instead of following VIO
+        /// motion: a reset, an AprilTag alignment or re-alignment, or a relocalization that is
+        /// not integrated. Phase-2 AprilTag corrections keep it, though one can move the pose by
+        /// up to <see cref="VioAprilTagPoseEstimatorConstants.CORRECTION_MAX_POSITION_JUMP"/>.
+        /// A recenter keeps the field pose, so it does not change it. Starts at a random value
+        /// and wraps around.
+        /// </summary>
+        uint ResetEpoch { get; }
+
         /// <summary>
         /// Hard-resets the estimator to a known pose, clearing all history and returning to
-        /// Phase 1. A non-finite pose is ignored.
+        /// Phase 1 in the PoseReset alignment state. A non-finite pose is ignored.
         /// </summary>
         void ResetPosition(Pose3d pose, double timestamp);
 
@@ -59,10 +74,11 @@ namespace QuestNav.QuestNav.Estimation
         /// Marks a VIO tracking outage; stop calling <see cref="AddVioObservation"/> until
         /// tracking is back. AprilTag observations are ignored until then. The jump to the
         /// first VIO observation after the outage is integrated when the robot could have
-        /// driven it in that time. For a tag-aligned estimator a larger jump, or a recenter
-        /// during the outage, is a relocalization: it is not integrated, and the estimator
-        /// drops back to Phase 1 so the next tags re-anchor it. Without tag alignment the
-        /// VIO is the only estimate, so the jump is integrated either way.
+        /// driven it in that time. For an estimator placed on the field (by tags or a pose
+        /// reset) a larger jump, or a recenter during the outage, is a relocalization: it is
+        /// not integrated, and the estimator drops back to Phase 1 so the next tags re-anchor
+        /// it. An unplaced estimator has only the VIO, so it follows a larger jump, in a new
+        /// reset epoch.
         /// </summary>
         void HandleTrackingLost();
 
@@ -85,7 +101,7 @@ namespace QuestNav.QuestNav.Estimation
         /// <summary>
         /// Updates the Phase-2 correction confidence preset. Tighter presets reject more
         /// observations but produce a more conservative pose; looser presets are useful
-        /// when the default tuning never converges (e.g. only a single tag is visible).
+        /// when the default tuning never converges (e.g. only two tags are ever in view).
         /// The initial Phase-1 thresholds are not affected; a re-align after consistent
         /// gate rejections must meet both.
         /// </summary>
@@ -95,7 +111,9 @@ namespace QuestNav.QuestNav.Estimation
         /// Sets the user-supplied "Minimum Tags Required" floor used by both Phase-1
         /// alignment and Phase-2 corrections. Phase-2 takes the max of this and the
         /// preset's tag count, as does a re-align; the initial Phase-1 alignment uses this
-        /// value directly.
+        /// value directly. Values below
+        /// <see cref="VioAprilTagPoseEstimatorConstants.MIN_TAGS_FOR_POSITION_UPDATE"/>
+        /// are raised to it.
         /// </summary>
         void SetMinimumTags(int minimumTags);
     }
@@ -109,7 +127,7 @@ namespace QuestNav.QuestNav.Estimation
     ///   bar to establish the yaw offset and initial position correction.
     /// - Phase 2 (Aligned): VIO is primary. Only high-confidence AprilTag corrections that pass
     ///   a Mahalanobis outlier gate are applied. The yaw offset is kept from Phase 1 and only
-    ///   re-based on a VIO recenter. A run of consistent rejected multi-tag observations drops
+    ///   re-based on a VIO recenter. A run of consistent gate-rejected observations drops
     ///   back to Phase 1 to re-align, which then needs an observation that also meets the
     ///   Phase-2 confidence preset.
     /// </summary>
@@ -157,6 +175,8 @@ namespace QuestNav.QuestNav.Estimation
         private double yawOffset;
         private bool initialized;
         private bool hasInitialAlignment;
+        private bool placedByPoseReset;
+        private uint resetEpoch;
         private bool recenterPending;
         private bool trackingLost;
 
@@ -168,7 +188,7 @@ namespace QuestNav.QuestNav.Estimation
         // needs a Phase-2 quality observation, since it also resets the heading.
         private bool realignPending;
 
-        // Consecutive gate-rejected multi-tag observations whose innovations agree with
+        // Consecutive gate-rejected observations whose innovations agree with
         // rejectionStreakInnovation, the first of the run.
         private int rejectionStreakCount;
         private Translation3d rejectionStreakInnovation;
@@ -218,6 +238,12 @@ namespace QuestNav.QuestNav.Estimation
             yawOffset = 0.0;
             initialized = false;
             hasInitialAlignment = false;
+
+            // A random start, so a restarted app doesn't repeat the epoch robot code last saw
+            var epochBytes = new byte[sizeof(uint)];
+            using (var rng = RandomNumberGenerator.Create())
+                rng.GetBytes(epochBytes);
+            resetEpoch = BitConverter.ToUInt32(epochBytes, 0);
         }
 
         /// <inheritdoc/>
@@ -235,6 +261,22 @@ namespace QuestNav.QuestNav.Estimation
 
         /// <inheritdoc/>
         public bool HasInitialAlignment => hasInitialAlignment;
+
+        /// <inheritdoc/>
+        public AlignmentState AlignmentState
+        {
+            get
+            {
+                if (hasInitialAlignment)
+                    return AlignmentState.TagAligned;
+                if (realignPending)
+                    return AlignmentState.Realigning;
+                return placedByPoseReset ? AlignmentState.PoseReset : AlignmentState.Unaligned;
+            }
+        }
+
+        /// <inheritdoc/>
+        public uint ResetEpoch => resetEpoch;
 
         /// <summary>Converts a Translation3d to a 3x1 column matrix for the Kalman filter.</summary>
         private static Matrix<double> ToColumnVector(Translation3d t)
@@ -347,6 +389,13 @@ namespace QuestNav.QuestNav.Estimation
                 return;
             }
 
+            Reinitialize(pose, timestamp);
+            placedByPoseReset = true;
+        }
+
+        /// <summary>Restarts the filter and history at <paramref name="pose"/> in Phase 1.</summary>
+        private void Reinitialize(Pose3d pose, double timestamp)
+        {
             var x0 = ToColumnVector(pose.Translation);
             var p0 = DenseMatrix.CreateIdentity(3) * 0.001;
 
@@ -359,6 +408,7 @@ namespace QuestNav.QuestNav.Estimation
             recenterPending = false;
             realignPending = false;
             rejectionStreakCount = 0;
+            resetEpoch++;
 
             snapshotBuffer.Clear();
             snapshotBuffer.AddLast(
@@ -384,7 +434,7 @@ namespace QuestNav.QuestNav.Estimation
 
             if (!initialized)
             {
-                ResetPosition(vioPose, timestamp);
+                Reinitialize(vioPose, timestamp);
                 return;
             }
 
@@ -410,9 +460,11 @@ namespace QuestNav.QuestNav.Estimation
                 double maxJump =
                     VioAprilTagPoseEstimatorConstants.MAX_ROBOT_SPEED_MPS * Math.Max(dt, 0.0)
                     + VioAprilTagPoseEstimatorConstants.TRACKING_JUMP_MARGIN_METERS;
-                // Holding position only helps when tags can re-align it; without tag
-                // alignment the VIO is the only estimate, so the jump is integrated
-                if (hasInitialAlignment && (recenterAcrossOutage || rawDisplacement.Norm > maxJump))
+                // Holding position only helps an estimator placed on the field, which reports
+                // REALIGNING until tags re-place it; an unplaced one has only the VIO, so it
+                // follows the jump
+                bool jumped = rawDisplacement.Norm > maxJump;
+                if ((hasInitialAlignment || placedByPoseReset) && (recenterAcrossOutage || jumped))
                 {
                     RebaseAfterRelocalization(
                         vioPose,
@@ -425,6 +477,11 @@ namespace QuestNav.QuestNav.Estimation
                                 + "outage, more than the robot can drive; not integrating it"
                     );
                     return;
+                }
+                if (jumped)
+                {
+                    // Followed, but not motion: the robot must not take it for driving
+                    resetEpoch++;
                 }
             }
 
@@ -504,11 +561,15 @@ namespace QuestNav.QuestNav.Estimation
             if (!hasInitialAlignment)
             {
                 // Phase-1 tag count uses the user's "Minimum Tags Required" setting
-                // (forwarded by AprilTagManager via SetMinimumTags). The inlier-ratio
-                // threshold is intentionally still hardcoded (INITIAL_ALIGNMENT_MIN_INLIER_RATIO)
-                // because a bad first observation mis-aligns the field origin for the
-                // whole session, so a quality safety floor is non-negotiable.
-                int alignMinTags = userMinimumTags;
+                // (forwarded by AprilTagManager via SetMinimumTags), never below the
+                // two-tag floor. The inlier-ratio threshold is intentionally still hardcoded
+                // (INITIAL_ALIGNMENT_MIN_INLIER_RATIO) because a bad first observation
+                // mis-aligns the field origin for the whole session, so a quality safety
+                // floor is non-negotiable. This also gates the first fix after a pose reset.
+                int alignMinTags = Math.Max(
+                    userMinimumTags,
+                    VioAprilTagPoseEstimatorConstants.MIN_TAGS_FOR_POSITION_UPDATE
+                );
                 double alignMinInlierRatio =
                     VioAprilTagPoseEstimatorConstants.INITIAL_ALIGNMENT_MIN_INLIER_RATIO;
                 if (realignPending)
@@ -555,6 +616,7 @@ namespace QuestNav.QuestNav.Estimation
                 hasInitialAlignment = true;
                 realignPending = false;
                 rejectionStreakCount = 0;
+                resetEpoch++;
                 QueuedLogger.Log(
                     $"AprilTag initial alignment accepted: tags={tagCount}, inlierRatio={inlierRatio:F2}, "
                         + $"pos=({measuredPosition.X:F3}, {measuredPosition.Y:F3}, {measuredPosition.Z:F3})"
@@ -564,10 +626,13 @@ namespace QuestNav.QuestNav.Estimation
 
             // --- Phase 2: VIO-primary with selective corrections ---
 
-            // Phase-2 takes the max of the user's "Minimum Tags Required" and the
-            // confidence preset's tag count. The user's setting is a HARD FLOOR; the
-            // preset cannot loosen it below what the user explicitly chose.
-            int effectiveMinTags = Math.Max(userMinimumTags, correctionMinTags);
+            // Phase-2 takes the max of the user's "Minimum Tags Required", the confidence
+            // preset's tag count and the two-tag floor. Neither the user nor the preset can
+            // loosen it below the floor.
+            int effectiveMinTags = Math.Max(
+                VioAprilTagPoseEstimatorConstants.MIN_TAGS_FOR_POSITION_UPDATE,
+                Math.Max(userMinimumTags, correctionMinTags)
+            );
             if (tagCount < effectiveMinTags || inlierRatio < correctionMinInlierRatio)
             {
                 QueuedLogger.Log(
@@ -582,7 +647,7 @@ namespace QuestNav.QuestNav.Estimation
                 !PassesOutlierGate(measuredPosition, stdDevs, captureNode.Value, out var innovation)
             )
             {
-                TrackGateRejection(innovation, tagCount);
+                TrackGateRejection(innovation);
                 return;
             }
 
@@ -628,8 +693,11 @@ namespace QuestNav.QuestNav.Estimation
         /// <inheritdoc/>
         public void SetMinimumTags(int minimumTags)
         {
-            // Refuse zero or negative; the estimator cannot work with no observations.
-            int sanitized = minimumTags < 1 ? 1 : minimumTags;
+            // A single-tag solve is ambiguous, so the floor is never below two
+            int sanitized = Math.Max(
+                minimumTags,
+                VioAprilTagPoseEstimatorConstants.MIN_TAGS_FOR_POSITION_UPDATE
+            );
             userMinimumTags = sanitized;
             QueuedLogger.Log(
                 $"AprilTag minimum tags set to {sanitized} "
@@ -691,11 +759,11 @@ namespace QuestNav.QuestNav.Estimation
         }
 
         /// <summary>
-        /// Re-bases an aligned estimator onto the first VIO pose after a tracking outage
-        /// whose jump is too large to be robot motion, or that a recenter hid. The estimate
-        /// holds its position instead of integrating the jump, the history from before the
-        /// jump is dropped, and the estimator drops back to Phase 1 so the next tags
-        /// re-anchor position and heading.
+        /// Re-bases an estimator placed on the field (by tags or a pose reset) onto the first
+        /// VIO pose after a tracking outage whose jump is too large to be robot motion, or
+        /// that a recenter hid. The estimate holds its position instead of integrating the
+        /// jump, the history from before the jump is dropped, and the estimator drops back to
+        /// Phase 1 so the next tags re-anchor position and heading.
         /// </summary>
         private void RebaseAfterRelocalization(
             Pose3d newVioPose,
@@ -717,9 +785,13 @@ namespace QuestNav.QuestNav.Estimation
                 )
             );
 
+            // The held position and old heading no longer match the field, whether tags or a
+            // pose reset placed them
             hasInitialAlignment = false;
+            placedByPoseReset = false;
             realignPending = true;
             rejectionStreakCount = 0;
+            resetEpoch++;
 
             QueuedLogger.LogWarning($"{reason}; re-aligning on the next AprilTag observation");
         }
@@ -799,15 +871,13 @@ namespace QuestNav.QuestNav.Estimation
         }
 
         /// <summary>
-        /// Counts consecutive gate rejections of multi-tag observations that agree with each
-        /// other. Enough of them mean the estimate, not the tags, is wrong, so the estimator
-        /// drops back to Phase 1 and re-aligns on the next accepted observation.
+        /// Counts consecutive gate rejections that agree with each other (the tag-count check
+        /// runs first, so each has at least two tags). Enough of them mean the estimate, not
+        /// the tags, is wrong, so the estimator drops back to Phase 1 and re-aligns on the
+        /// next accepted observation.
         /// </summary>
-        private void TrackGateRejection(Translation3d innovation, int tagCount)
+        private void TrackGateRejection(Translation3d innovation)
         {
-            if (tagCount < VioAprilTagPoseEstimatorConstants.REALIGN_MIN_TAGS)
-                return;
-
             if (
                 rejectionStreakCount == 0
                 || innovation.GetDistance(rejectionStreakInnovation)

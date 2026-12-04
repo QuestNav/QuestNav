@@ -2,8 +2,8 @@ plugins {
     id 'java'
     id 'maven-publish'
     id 'org.wpilib.GradleRIO' version '2027.0.0-alpha-8'
-    id 'com.diffplug.spotless' version '8.10.1'
-    id 'com.github.gmazzo.buildconfig' version '6.0.10'
+    id 'com.diffplug.spotless' version '8.12.0'
+    id 'com.github.gmazzo.buildconfig' version '6.1.2'
 }
 
 // Version and build configuration
@@ -67,13 +67,13 @@ dependencies {
     compileOnly "org.wpilib.wpimath:wpimath-java:${wpilibVersion}"
     compileOnly "org.wpilib.ntcore:ntcore-java:${wpilibVersion}"
     compileOnly "org.wpilib.wpiunits:wpiunits-java:${wpilibVersion}"
-    compileOnly "us.hebi.quickbuf:quickbuf-runtime:1.4"
+    compileOnly "us.hebi.quickbuf:quickbuf-runtime:1.5"
 
     // Test dependencies: full WPILib Java stack plus the desktop JNI natives (HAL, ntcore)
     testImplementation wpi.java.deps.wpilib()
     nativeDebug wpi.java.deps.wpilibJniDebug(wpi.platforms.desktop)
     nativeRelease wpi.java.deps.wpilibJniRelease(wpi.platforms.desktop)
-    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.1'
+    testImplementation 'org.junit.jupiter:junit-jupiter:6.1.3'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 

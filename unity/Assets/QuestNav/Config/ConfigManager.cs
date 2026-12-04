@@ -106,6 +106,11 @@ namespace QuestNav.Config
         /// Raised when the AprilTag noise-scale multiplier changes.
         /// </summary>
         public event Action<double> OnAprilTagNoiseScaleChanged;
+
+        /// <summary>
+        /// Raised when the tag detector backend changes.
+        /// </summary>
+        public event Action<TagDetectorBackend> OnAprilTagDetectorBackendChanged;
         #endregion
 
         #region Logging
@@ -212,6 +217,11 @@ namespace QuestNav.Config
         /// Gets the AprilTag dynamic-std-dev noise-scale multiplier.
         /// </summary>
         public Task<double> GetAprilTagNoiseScaleAsync();
+
+        /// <summary>
+        /// Gets the tag detector backend.
+        /// </summary>
+        public Task<TagDetectorBackend> GetAprilTagDetectorBackendAsync();
         #endregion
 
         #region Logging
@@ -297,6 +307,12 @@ namespace QuestNav.Config
         /// Sets the AprilTag noise-scale multiplier. Clamped to [0.5, 2.0].
         /// </summary>
         public Task SetAprilTagNoiseScaleAsync(double scale);
+
+        /// <summary>
+        /// Sets the tag detector backend. Fires <see cref="OnAprilTagDetectorBackendChanged"/>
+        /// on the main thread.
+        /// </summary>
+        public Task SetAprilTagDetectorBackendAsync(TagDetectorBackend backend);
         #endregion
         #region Logging
         /// <summary>
@@ -563,6 +579,8 @@ namespace QuestNav.Config
             // chosen values from the very first observation.
             RaiseEvent(OnAprilTagConfidencePresetChanged, await GetAprilTagConfidencePresetAsync());
             RaiseEvent(OnAprilTagNoiseScaleChanged, await GetAprilTagNoiseScaleAsync());
+            // Before Enable, so the first detector created is the chosen backend
+            RaiseEvent(OnAprilTagDetectorBackendChanged, await GetAprilTagDetectorBackendAsync());
             RaiseEvent(OnEnableAprilTagDetectorChanged, await GetEnableAprilTagDetectorAsync());
 
             RaiseEvent(OnEnableDebugLoggingChanged, await GetEnableDebugLoggingAsync());
@@ -607,6 +625,9 @@ namespace QuestNav.Config
             await SetAprilTagFieldLayoutFileAsync(aprilTagDefaults.AprilTagFieldLayoutFile);
             await SetAprilTagConfidencePresetAsync(aprilTagDefaults.AprilTagConfidencePreset);
             await SetAprilTagNoiseScaleAsync(aprilTagDefaults.AprilTagNoiseScale);
+            await SetAprilTagDetectorBackendAsync(
+                (TagDetectorBackend)aprilTagDefaults.AprilTagDetectorBackend
+            );
 
             await SetEnableDebugLoggingAsync(loggingDefaults.EnableDebugLogging);
 
@@ -668,6 +689,9 @@ namespace QuestNav.Config
 
         /// <inheritdoc/>
         public event Action<double> OnAprilTagNoiseScaleChanged;
+
+        /// <inheritdoc/>
+        public event Action<TagDetectorBackend> OnAprilTagDetectorBackendChanged;
         #endregion
         #region Logging
         public event Action<bool> OnEnableDebugLoggingChanged;
@@ -789,6 +813,16 @@ namespace QuestNav.Config
         {
             var config = await GetAprilTagConfigAsync();
             return config.AprilTagNoiseScale;
+        }
+
+        /// <inheritdoc/>
+        public async Task<TagDetectorBackend> GetAprilTagDetectorBackendAsync()
+        {
+            var config = await GetAprilTagConfigAsync();
+            // An unknown stored value (e.g. from a newer build) runs libapriltag
+            return Enum.IsDefined(typeof(TagDetectorBackend), config.AprilTagDetectorBackend)
+                ? (TagDetectorBackend)config.AprilTagDetectorBackend
+                : TagDetectorBackend.APRILTAG;
         }
         #endregion
 
@@ -1006,6 +1040,28 @@ namespace QuestNav.Config
 
             invokeOnMainThread(() => RaiseEvent(OnAprilTagNoiseScaleChanged, sanitized));
             QueuedLogger.Log($"Updated Key 'aprilTagNoiseScale' to {sanitized:F2}");
+        }
+
+        /// <inheritdoc/>
+        public async Task SetAprilTagDetectorBackendAsync(TagDetectorBackend backend)
+        {
+            if (!Enum.IsDefined(typeof(TagDetectorBackend), backend))
+            {
+                QueuedLogger.LogError($"Refusing unknown tag detector backend {(int)backend}");
+                return;
+            }
+
+            var config = await GetAprilTagConfigAsync();
+            if (config.AprilTagDetectorBackend == (int)backend)
+            {
+                QueuedLogger.Log($"Key 'aprilTagDetectorBackend' already {backend}; no-op write");
+                return;
+            }
+            config.AprilTagDetectorBackend = (int)backend;
+            await SaveAprilTagConfigAsync(config);
+
+            invokeOnMainThread(() => RaiseEvent(OnAprilTagDetectorBackendChanged, backend));
+            QueuedLogger.Log($"Updated Key 'aprilTagDetectorBackend' to {backend}");
         }
 
         /// <inheritdoc/>

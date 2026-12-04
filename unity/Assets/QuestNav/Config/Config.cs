@@ -203,6 +203,12 @@ namespace QuestNav.Config
             /// AprilTag less. Slider range in the web UI is [0.5, 2.0]; the default is 1.0.
             /// </summary>
             public double AprilTagNoiseScale { get; set; } = 1.0;
+
+            /// <summary>
+            /// Which library finds tags in the passthrough frames, a
+            /// <see cref="TagDetectorBackend"/> value. Defaults to libapriltag.
+            /// </summary>
+            public int AprilTagDetectorBackend { get; set; } = (int)TagDetectorBackend.APRILTAG;
         }
 
         public class Logging
@@ -348,6 +354,22 @@ namespace QuestNav.Config
                     VioAprilTagPoseEstimatorConstants.MIN_TAGS_FOR_POSITION_UPDATE
                 );
             }
+        }
+
+        /// <summary>
+        /// Which native library finds tag36h11 tags. Both feed the same PoseLib solve and
+        /// Kalman filter with the same corner conventions.
+        /// </summary>
+        public enum TagDetectorBackend
+        {
+            /// <summary>University of Michigan libapriltag.</summary>
+            APRILTAG = 0,
+
+            /// <summary>
+            /// NAPA sparse-sampling detector. Falls back to libapriltag if its native library
+            /// can't be loaded.
+            /// </summary>
+            NAPA = 1,
         }
     }
 }

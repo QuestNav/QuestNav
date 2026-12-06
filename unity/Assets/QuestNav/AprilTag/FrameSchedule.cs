@@ -35,8 +35,6 @@ namespace QuestNav.QuestNav.AprilTag
             get => rateHz;
             set
             {
-                if (value <= 0)
-                    throw new ArgumentOutOfRangeException(nameof(value), value, "Must be positive");
                 if (value == rateHz)
                     return;
                 rateHz = value;
@@ -57,16 +55,19 @@ namespace QuestNav.QuestNav.AprilTag
         {
             if (!anchored)
                 return true;
-            long early = NextTicks - exposureTicks;
-            // Due unless it arrived early for its slot; more than a period early means the
-            // timestamps jumped back, and Take re-anchors on it
-            return early <= ToleranceTicks || early > PeriodTicks;
+            // Due unless it arrived early for its slot. A frame older than the last one taken
+            // means the timestamps jumped back, and Take re-anchors on it
+            return exposureTicks < lastTakenTicks || NextTicks - exposureTicks <= ToleranceTicks;
         }
 
         /// <summary>Advances the schedule past a frame that <see cref="IsDue"/> accepted.</summary>
         public void Take(long exposureTicks)
         {
-            if (anchored && Math.Abs(NextTicks - exposureTicks) <= PeriodTicks)
+            if (
+                anchored
+                && exposureTicks >= lastTakenTicks
+                && Math.Abs(NextTicks - exposureTicks) <= PeriodTicks
+            )
                 slotsSinceAnchor++;
             else
                 Anchor(exposureTicks);

@@ -21,12 +21,11 @@ namespace QuestNav.Tests
             double cameraHz,
             int targetHz,
             double seconds,
-            double jitterSeconds = 0,
-            int seed = 1
+            double jitterSeconds = 0
         )
         {
             var schedule = new FrameSchedule { RateHz = targetHz };
-            var random = new Random(seed);
+            var random = new Random(1);
             int frames = (int)(seconds * cameraHz);
             int taken = 0;
             for (int i = 0; i < frames; i++)
@@ -41,22 +40,15 @@ namespace QuestNav.Tests
             return taken;
         }
 
-        private static double DetectedRate(
-            double cameraHz,
-            int targetHz,
-            double jitterSeconds = 0,
-            int seed = 1
-        ) => DetectedFrames(cameraHz, targetHz, 60, jitterSeconds, seed) / 60.0;
-
         [TestCase(60, 30, 30)]
         [TestCase(60, 15, 15)]
         [TestCase(60, 60, 60)]
         [TestCase(60, 24, 24)]
         [TestCase(30, 30, 30)]
         [TestCase(60, 120, 60)]
-        public void DetectsAtTheConfiguredRate(double cameraHz, int targetHz, double expected)
+        public void DetectsAtTheConfiguredRate(double cameraHz, int targetHz, int expected)
         {
-            Assert.AreEqual(expected, DetectedRate(cameraHz, targetHz), 0.1);
+            Assert.AreEqual(60 * expected, DetectedFrames(cameraHz, targetHz, 60));
         }
 
         [TestCase(60, 30)]
@@ -64,7 +56,10 @@ namespace QuestNav.Tests
         [TestCase(60, 24)]
         public void ToleratesTimestampJitter(double cameraHz, int targetHz)
         {
-            Assert.AreEqual(targetHz, DetectedRate(cameraHz, targetHz, jitterSeconds: 0.002), 0.2);
+            Assert.AreEqual(
+                60 * targetHz,
+                DetectedFrames(cameraHz, targetHz, 60, jitterSeconds: 0.002)
+            );
         }
 
         [TestCase(60, 30)]
@@ -105,7 +100,7 @@ namespace QuestNav.Tests
         }
 
         [Test]
-        public void PeriodChangesApplyAtTheNextFrame()
+        public void FasterRateAppliesAtTheNextFrame()
         {
             var schedule = new FrameSchedule { RateHz = 15 };
             long t = Start;
@@ -122,7 +117,6 @@ namespace QuestNav.Tests
         [Test]
         public void RateChangeCountsFromALateFrame()
         {
-            const long period = Second / 30;
             var schedule = new FrameSchedule { RateHz = 30 };
             long t = Start;
             schedule.Take(t);
@@ -134,6 +128,20 @@ namespace QuestNav.Tests
             schedule.RateHz = 15;
             Assert.IsFalse(schedule.IsDue(t + 6 * Second / 60), "only 50 ms after the late frame");
             Assert.IsTrue(schedule.IsDue(late + Second / 15));
+        }
+
+        [Test]
+        public void RepeatedTimestampIsNotTakenAgain()
+        {
+            var schedule = new FrameSchedule { RateHz = 30 };
+            long t = Start;
+            for (int slot = 0; slot < 3; slot++)
+            {
+                Assert.IsTrue(schedule.IsDue(t + slot * Second / 30));
+                schedule.Take(t + slot * Second / 30);
+            }
+            // The slots are a tick over a period apart here, after rounding
+            Assert.IsFalse(schedule.IsDue(t + 2 * Second / 30));
         }
 
         [Test]

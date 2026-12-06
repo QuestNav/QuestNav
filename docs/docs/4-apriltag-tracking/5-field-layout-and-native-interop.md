@@ -166,13 +166,13 @@ Detections are in pixels of the captured frame (`CurrentResolution`), which the 
 | Resource | Strategy |
 |----------|----------|
 | `ImageU8` | Static cached buffer; reallocated only on resolution change. Returned wrapper does not own the handle. |
-| `AprilTagDetectionResults` | `IDisposable`. Wraps the `zarray_t*` returned by `Detect()` and frees it and every detection in it. The coroutine disposes it with `using` each frame. |
+| `AprilTagDetectionResults` | `IDisposable`. Wraps the `zarray_t*` returned by `Detect()` and frees it and every detection in it. `LibAprilTagDetector.Detect` disposes it after copying each detection into a `TagDetection`. |
 | `AprilTagDetection` | Non-owning view into its `AprilTagDetectionResults`. Not disposable; throws `ObjectDisposedException` once its results are disposed. |
 | `AprilTagDetector` | `IDisposable`. Owns the families added to it. Destroys the native detector first (which unregisters the families), then disposes the families. |
 | `AprilTagFamily` | `IDisposable` with a `Disposed` flag guard (safe for double-dispose). |
 
 :::caution
-An `AprilTagDetection` is valid only until its `AprilTagDetectionResults` is disposed. Do not hold references to detection objects across frames.
+An `AprilTagDetection` is valid only until its `AprilTagDetectionResults` is disposed. Do not hold references to detection objects across frames; copy what you need, as `TagDetection` does.
 :::
 
 ## WPILib Geometry Library

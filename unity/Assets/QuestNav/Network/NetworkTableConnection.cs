@@ -1,6 +1,5 @@
 using System;
 using System.Net;
-using System.Net.Sockets;
 using QuestNav.Config;
 using QuestNav.Core;
 using QuestNav.Native.NTCore;
@@ -64,7 +63,8 @@ namespace QuestNav.Network
         bool TryGetServerTimeOffset(out long offsetNs);
 
         /// <summary>
-        /// Caches the last known IP address to detect changes
+        /// The headset's local IPv4 address, or <see cref="LocalAddressMonitor.NoAddress"/>
+        /// ("127.0.0.1") when none is known. Looked up off the main thread and updated in Periodic.
         /// </summary>
         string IpAddress { get; }
 
@@ -197,6 +197,11 @@ namespace QuestNav.Network
         /// Set when reading the NT4 connection threw, so it isn't retried on every poll
         /// </summary>
         private bool connectionLookupFailed;
+
+        /// <summary>
+        /// Tracks the headset's local address without blocking the main thread
+        /// </summary>
+        private readonly LocalAddressMonitor localAddress = new LocalAddressMonitor();
         #endregion
 
         /// <summary>
@@ -298,14 +303,13 @@ namespace QuestNav.Network
             configManager.OnTeamNumberChanged += OnTeamNumberChanged;
             configManager.OnDebugIpOverrideChanged += OnDebugIpOverrideChanged;
             configManager.OnEnableDebugLoggingChanged += OnEnableDebugLoggingChanged;
+            localAddress.Changed += OnLocalAddressChanged;
         }
 
         #region Properties
 
-        /// <summary>
-        /// Caches the last known IP address to detect changes
-        /// </summary>
-        public string IpAddress { get; private set; } = "127.0.0.1";
+        /// <inheritdoc />
+        public string IpAddress => localAddress.Address ?? LocalAddressMonitor.NoAddress;
 
         /// <summary>
         /// Gets whether the connection is currently established.
@@ -366,6 +370,7 @@ namespace QuestNav.Network
             );
             teamNumberSet = true;
             ipAddressSet = false;
+            localAddress.RobotAddress = LocalAddressMonitor.RobotAddressForTeam(teamNumber);
         }
 
         /// <summary>
@@ -390,6 +395,11 @@ namespace QuestNav.Network
             );
             ipAddressSet = true;
             teamNumberSet = false;
+            // A host name or loopback override leaves the default route to pick the address
+            localAddress.RobotAddress =
+                IPAddress.TryParse(ipOverride, out var robot) && LocalAddressMonitor.IsUsable(robot)
+                    ? robot
+                    : null;
         }
 
         /// <summary>
@@ -542,6 +552,8 @@ namespace QuestNav.Network
         /// </summary>
         public void Initialize()
         {
+            // Starts the first lookup; the address arrives through a later Periodic.
+            localAddress.Poll();
             OnIpAddressChanged?.Invoke(IpAddress);
             if (IsConnected)
             {
@@ -558,32 +570,17 @@ namespace QuestNav.Network
         /// </summary>
         public void Periodic()
         {
-            PollForNewIpAddress();
+            localAddress.Poll();
             PollForConnectionStatus();
             PollInternalNtLog();
         }
 
-        /// <summary>
-        /// Checks for changes in the local IP address and raises event if changed.
-        /// </summary>
-        private void PollForNewIpAddress()
+        private void OnLocalAddressChanged(string address)
         {
-            var hostEntry = Dns.GetHostEntry(Dns.GetHostName());
-            foreach (var ip in hostEntry.AddressList)
-            {
-                // We only care about local IP address
-                if (ip.AddressFamily == AddressFamily.InterNetwork)
-                {
-                    // If it is the same as the previous, ignore
-                    if (IpAddress.Equals(ip.ToString()))
-                        continue;
-
-                    IpAddress = ip.ToString();
-                    QueuedLogger.Log($"Got new IP Address: {IpAddress}");
-                    OnIpAddressChanged?.Invoke(IpAddress);
-                    break;
-                }
-            }
+            QueuedLogger.Log(
+                address == null ? "Lost local IP address" : $"Got new IP Address: {address}"
+            );
+            OnIpAddressChanged?.Invoke(IpAddress);
         }
 
         /// <summary>

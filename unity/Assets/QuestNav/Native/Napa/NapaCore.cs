@@ -21,14 +21,13 @@ namespace QuestNav.Native.Napa
         private const double AprilTagPixelOffset = 0.5;
 
         private IntPtr handle;
+
+        // NapaDetector's defaults in napa-vision 0.6.2, except max_hamming: libapriltag corrects
+        // 2 bits here, and a false positive costs more than a missed tag. split_touching is off,
+        // as in napa_core.h
         private NapaParamsNative parameters = new NapaParamsNative
         {
-            // Smallest black-square side NAPA guarantees to find; 22 is NAPA's default. Its
-            // sampling stride is min_tag_px * 3 / 32, so 22 to 31 keep a 2 px stride and 21 or
-            // less samples every pixel, at several times the cost
             min_tag_px = 22,
-            // Matches libapriltag here. NAPA's default of 3 finds more damaged tags, but a false
-            // positive costs more than a missed tag
             max_hamming = 2,
             min_contrast = 20,
             min_border_cells = 22,
@@ -66,8 +65,6 @@ namespace QuestNav.Native.Napa
         {
             if (handle == IntPtr.Zero)
                 throw new ObjectDisposedException(nameof(NapaCore));
-            if (gray == null)
-                throw new ArgumentNullException(nameof(gray));
             detections.Clear();
 
             fixed (NapaDetectionNative* output = results)
@@ -84,7 +81,7 @@ namespace QuestNav.Native.Napa
                     MaxDetections
                 );
                 // -1: invalid image or parameters; -2: allocation failed
-                if (count < 0 || count > MaxDetections)
+                if (count < 0)
                     throw new InvalidOperationException($"napa_detect returned {count}");
                 for (int i = 0; i < count; i++)
                 {

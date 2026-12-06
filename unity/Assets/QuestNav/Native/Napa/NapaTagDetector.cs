@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using QuestNav.Camera;
 using QuestNav.Native.AprilTag;
@@ -16,7 +15,7 @@ namespace QuestNav.Native.Napa
     /// </summary>
     public sealed unsafe class NapaTagDetector : ITagDetector
     {
-        private NapaCore core;
+        private readonly NapaCore core;
         private NativeArray<byte> gray;
 
         public NapaTagDetector()
@@ -33,10 +32,6 @@ namespace QuestNav.Native.Napa
             List<TagDetection> detections
         )
         {
-            if (core == null)
-                throw new ObjectDisposedException(nameof(NapaTagDetector));
-            detections.Clear();
-
             int pixels = width * height;
 
             if (!gray.IsCreated || gray.Length != pixels)
@@ -74,8 +69,7 @@ namespace QuestNav.Native.Napa
 
         public void Dispose()
         {
-            core?.Dispose();
-            core = null;
+            core.Dispose();
             if (gray.IsCreated)
                 gray.Dispose();
         }

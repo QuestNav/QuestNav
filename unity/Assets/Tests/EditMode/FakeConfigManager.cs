@@ -26,6 +26,7 @@ namespace QuestNav.Tests
         public event Action<AprilTagDetectorMode> OnAprilTagDetectorModeChanged;
         public event Action<int> OnAprilTagConfidencePresetChanged;
         public event Action<double> OnAprilTagNoiseScaleChanged;
+        public event Action<TagDetectorBackend> OnAprilTagDetectorBackendChanged;
         public event Action<bool> OnEnableDebugLoggingChanged;
 #pragma warning restore CS0067
 
@@ -63,6 +64,9 @@ namespace QuestNav.Tests
 
         public Task<double> GetAprilTagNoiseScaleAsync() => throw new NotSupportedException();
 
+        public Task<TagDetectorBackend> GetAprilTagDetectorBackendAsync() =>
+            throw new NotSupportedException();
+
         public Task<bool> GetEnableDebugLoggingAsync() => throw new NotSupportedException();
 
         public Task SetTeamNumberAsync(int teamNumber) => throw new NotSupportedException();
@@ -97,6 +101,9 @@ namespace QuestNav.Tests
             throw new NotSupportedException();
 
         public Task SetAprilTagNoiseScaleAsync(double scale) => throw new NotSupportedException();
+
+        public Task SetAprilTagDetectorBackendAsync(TagDetectorBackend backend) =>
+            throw new NotSupportedException();
 
         public Task SetEnableDebugLoggingAsync(bool enableDebugLogging) =>
             throw new NotSupportedException();

@@ -564,6 +564,7 @@ namespace QuestNav.WebServer.Server
                     fieldLayoutFile = await configManager.GetAprilTagFieldLayoutFileAsync(),
                     confidencePreset = await configManager.GetAprilTagConfidencePresetAsync(),
                     noiseScale = await configManager.GetAprilTagNoiseScaleAsync(),
+                    detectorBackend = (int)await configManager.GetAprilTagDetectorBackendAsync(),
                 },
                 enableDebugLogging = await configManager.GetEnableDebugLoggingAsync(),
                 timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
@@ -747,6 +748,25 @@ namespace QuestNav.WebServer.Server
                         return;
                     }
 
+                    if (
+                        atm.detectorBackend.HasValue
+                        && !Enum.IsDefined(typeof(TagDetectorBackend), atm.detectorBackend.Value)
+                    )
+                    {
+                        context.Response.StatusCode = 400;
+                        await SendJsonResponse(
+                            context,
+                            new SimpleResponse
+                            {
+                                success = false,
+                                message =
+                                    $"detectorBackend={atm.detectorBackend.Value} is not supported. "
+                                    + "Allowed: 0 (libapriltag), 1 (NAPA).",
+                            }
+                        );
+                        return;
+                    }
+
                     await configManager.SetAprilTagDetectorModeAsnyc(
                         new AprilTagDetectorMode(
                             (AprilTagDetectorMode.DetectionMode)atm.mode,
@@ -827,6 +847,13 @@ namespace QuestNav.WebServer.Server
                             return;
                         }
                         await configManager.SetAprilTagNoiseScaleAsync(n);
+                    }
+
+                    if (atm.detectorBackend.HasValue)
+                    {
+                        await configManager.SetAprilTagDetectorBackendAsync(
+                            (TagDetectorBackend)atm.detectorBackend.Value
+                        );
                     }
                 }
                 if (request.EnableAprilTagDetector.HasValue)
@@ -1965,6 +1992,8 @@ namespace QuestNav.WebServer.Server
                     atParts.Add($"confidencePreset={a.confidencePreset.Value}");
                 if (a.noiseScale.HasValue)
                     atParts.Add($"noiseScale={a.noiseScale.Value:F2}");
+                if (a.detectorBackend.HasValue)
+                    atParts.Add($"detectorBackend={a.detectorBackend.Value}");
                 parts.Add($"aprilTagDetectorMode={{{string.Join(",", atParts)}}}");
             }
             if (request.EnableDebugLogging.HasValue)

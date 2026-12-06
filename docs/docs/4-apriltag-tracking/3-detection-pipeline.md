@@ -15,7 +15,7 @@ is not implemented: the web API rejects it, and a saved value falls back to Trad
 ```mermaid
 flowchart TD
     A["Passthrough Camera"] -->|"NativeArray Color32"| B["Grayscale Conversion"]
-    B -->|"image_u8_t"| C["AprilTag Detection"]
+    B -->|"8-bit grayscale"| C["AprilTag Detection"]
     C -->|"2D corner positions"| C2["Drop ignored IDs and IDs not in the layout"]
     C2 --> D{"At least Minimum Tags?"}
     D -->|No| Wait["Wait for next frame"]
@@ -51,9 +51,15 @@ The **Headset Cameras** permission must be granted on the Quest, or no frames ar
 
 The AprilTag detector requires a single-channel grayscale image. `ImageU8.FromPassthroughCamera()` converts the RGBA32 frame using a Burst-compiled parallel job (`GrayscaleConversionJob`) that processes rows in parallel for performance.
 
-The output is a native `image_u8_t` buffer. A static cache is reused across frames — the buffer is only reallocated when the resolution changes.
+For libapriltag the output is a native `image_u8_t` buffer. A static cache is reused across frames — the buffer is only reallocated when the resolution changes. NAPA runs the same job into its own reused `NativeArray<byte>`.
 
 ## Step 3: AprilTag Detection
+
+The detector is an `ITagDetector`, chosen by the **Tag Detector** setting: `LibAprilTagDetector` (the default) or
+`NapaTagDetector`. NAPA's corners are converted to libapriltag's corner order and pixel convention, so everything
+after this step is the same for both. If NAPA's native library can't be loaded, libapriltag runs instead, and the web
+UI shows a warning. If NAPA fails on a frame, the error is logged and that frame is skipped. The rest of this section
+describes libapriltag.
 
 The grayscale image is passed to the native libapriltag library via `AprilTagDetector.Detect()`. The detector:
 

@@ -1,6 +1,5 @@
 using System;
 using System.Net;
-using System.Net.Sockets;
 using QuestNav.Config;
 using QuestNav.Core;
 using QuestNav.Native.NTCore;
@@ -396,10 +395,9 @@ namespace QuestNav.Network
             );
             ipAddressSet = true;
             teamNumberSet = false;
-            // A host name override leaves the default route to pick the address
+            // A host name or loopback override leaves the default route to pick the address
             localAddress.RobotAddress =
-                IPAddress.TryParse(ipOverride, out var robot)
-                && robot.AddressFamily == AddressFamily.InterNetwork
+                IPAddress.TryParse(ipOverride, out var robot) && LocalAddressMonitor.IsUsable(robot)
                     ? robot
                     : null;
         }
@@ -572,17 +570,9 @@ namespace QuestNav.Network
         /// </summary>
         public void Periodic()
         {
-            PollForNewIpAddress();
+            localAddress.Poll();
             PollForConnectionStatus();
             PollInternalNtLog();
-        }
-
-        /// <summary>
-        /// Applies a finished local address lookup and raises the change event on this thread.
-        /// </summary>
-        private void PollForNewIpAddress()
-        {
-            localAddress.Poll();
         }
 
         private void OnLocalAddressChanged(string address)

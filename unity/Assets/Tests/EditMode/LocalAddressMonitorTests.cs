@@ -57,12 +57,7 @@ namespace QuestNav.Tests
 
             public Harness()
             {
-                Monitor = new LocalAddressMonitor(
-                    Network.Route,
-                    () => Network.Assigned,
-                    () => Now,
-                    refreshSeconds: 5
-                );
+                Monitor = new LocalAddressMonitor(Network.Route, () => Network.Assigned, () => Now);
                 Monitor.Changed += a =>
                 {
                     Changes.Add(a ?? "none");
@@ -128,17 +123,20 @@ namespace QuestNav.Tests
             h.Route("192.168.1.20");
             h.Monitor.Poll();
             var first = h.Monitor.InFlightLookup;
-            SpinWait.SpinUntil(() => h.Network.Active == 1, 2000);
+            Assert.IsTrue(
+                SpinWait.SpinUntil(() => h.Network.Active == 1, 2000),
+                "lookup never started"
+            );
 
             // Set while the default-route lookup is running
             h.Monitor.RobotAddress = Ip("10.51.52.2");
             h.Network.Gate.Set();
-            SpinWait.SpinUntil(() => first.IsCompleted, 2000);
+            Assert.IsTrue(SpinWait.SpinUntil(() => first.IsCompleted, 2000), "lookup hung");
             h.Route("10.51.52.11");
             h.Monitor.Poll();
             var second = h.Monitor.InFlightLookup;
             Assert.IsNotNull(second, "the new target doesn't wait a refresh");
-            SpinWait.SpinUntil(() => second.IsCompleted, 2000);
+            Assert.IsTrue(SpinWait.SpinUntil(() => second.IsCompleted, 2000), "lookup hung");
             h.Monitor.Poll();
             Assert.AreEqual("192.168.1.20 -> 10.51.52.11", h.History);
 
@@ -187,10 +185,6 @@ namespace QuestNav.Tests
             h.Route("10.0.0.6");
             h.Cycle();
             Assert.AreEqual("10.0.0.5 -> 10.0.0.6", h.History);
-
-            int pollingThread = Environment.CurrentManagedThreadId;
-            Assert.IsTrue(h.ChangeThreads.TrueForAll(t => t == pollingThread), "raised by Poll");
-            Assert.AreNotEqual(pollingThread, h.Network.ThreadId, "lookup runs off the thread");
         }
 
         [Test]
@@ -201,7 +195,10 @@ namespace QuestNav.Tests
             h.Route("10.0.0.7");
             h.Monitor.Poll();
             var slow = h.Monitor.InFlightLookup;
-            SpinWait.SpinUntil(() => h.Network.Active == 1, 2000);
+            Assert.IsTrue(
+                SpinWait.SpinUntil(() => h.Network.Active == 1, 2000),
+                "lookup never started"
+            );
 
             var watch = Stopwatch.StartNew();
             for (int i = 0; i < 100; i++)
@@ -215,10 +212,13 @@ namespace QuestNav.Tests
             Assert.IsNull(h.Monitor.Address);
 
             h.Network.Gate.Set();
-            SpinWait.SpinUntil(() => slow.IsCompleted, 2000);
+            Assert.IsTrue(SpinWait.SpinUntil(() => slow.IsCompleted, 2000), "lookup hung");
             Assert.IsEmpty(h.Changes, "results wait for Poll");
             h.Monitor.Poll();
             Assert.AreEqual("10.0.0.7", h.History);
+            int pollingThread = Environment.CurrentManagedThreadId;
+            Assert.IsTrue(h.ChangeThreads.TrueForAll(t => t == pollingThread), "raised by Poll");
+            Assert.AreNotEqual(pollingThread, h.Network.ThreadId, "lookup runs off the thread");
             Assert.IsNull(h.Monitor.InFlightLookup, "no restart right after applying");
 
             h.Now += 4.9;

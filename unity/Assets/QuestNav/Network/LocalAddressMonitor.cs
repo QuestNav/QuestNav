@@ -6,6 +6,7 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Threading.Tasks;
+using QuestNav.Core;
 using QuestNav.Utils;
 
 namespace QuestNav.Network
@@ -27,7 +28,7 @@ namespace QuestNav.Network
         public const string NoAddress = "127.0.0.1";
 
         /// <summary>How long to wait after a lookup completes before starting the next.</summary>
-        public const double DefaultRefreshSeconds = 5.0;
+        private const double RefreshSeconds = 5.0;
 
         /// <summary>Probed while no robot address is known, so the default route decides.</summary>
         private static readonly IPAddress DefaultRouteTarget = IPAddress.Parse("8.8.8.8");
@@ -35,7 +36,6 @@ namespace QuestNav.Network
         private readonly Func<IPAddress, IPAddress> routeSource;
         private readonly Func<IEnumerable<IPAddress>> assignedAddresses;
         private readonly Func<double> clock;
-        private readonly double refreshSeconds;
         private Task<IPAddress> inFlight;
         private IPAddress inFlightTarget;
         private double nextLookupAt = double.NegativeInfinity;
@@ -51,8 +51,7 @@ namespace QuestNav.Network
         public LocalAddressMonitor(
             Func<IPAddress, IPAddress> routeSource = null,
             Func<IEnumerable<IPAddress>> assignedAddresses = null,
-            Func<double> clock = null,
-            double refreshSeconds = DefaultRefreshSeconds
+            Func<double> clock = null
         )
         {
             this.routeSource = routeSource ?? RouteSourceAddress;
@@ -63,7 +62,6 @@ namespace QuestNav.Network
                 clock = () => stopwatch.Elapsed.TotalSeconds;
             }
             this.clock = clock;
-            this.refreshSeconds = refreshSeconds;
         }
 
         /// <summary>
@@ -98,7 +96,10 @@ namespace QuestNav.Network
         /// <summary>The robot's address on the FRC network, 10.TE.AM.2, or null for an invalid team.</summary>
         public static IPAddress RobotAddressForTeam(int teamNumber)
         {
-            if (teamNumber <= 0 || teamNumber > 25599)
+            if (
+                teamNumber < QuestNavConstants.Network.MIN_TEAM_NUMBER
+                || teamNumber > QuestNavConstants.Network.MAX_TEAM_NUMBER
+            )
                 return null;
             return new IPAddress(
                 new byte[] { 10, (byte)(teamNumber / 100), (byte)(teamNumber % 100), 2 }
@@ -118,7 +119,7 @@ namespace QuestNav.Network
                 inFlight = null;
                 // A robot address set during the lookup is looked up right away
                 nextLookupAt = Equals(inFlightTarget, robotAddress)
-                    ? clock() + refreshSeconds
+                    ? clock() + RefreshSeconds
                     : double.NegativeInfinity;
                 Apply(finished);
             }
@@ -136,23 +137,14 @@ namespace QuestNav.Network
 
         private void Apply(Task<IPAddress> finished)
         {
-            if (finished.Status != TaskStatus.RanToCompletion)
+            if (finished.IsFaulted)
             {
-                // Read on every failure, not only the logged one, so the fault is observed
-                var error = finished.Exception;
+                // Reading Exception marks the fault observed
+                string reason = finished.Exception.GetBaseException().Message;
                 if (!lookupFailing)
-                {
-                    string reason =
-                        error == null
-                            ? "canceled"
-                            : string.Join(
-                                "; ",
-                                error.Flatten().InnerExceptions.Select(e => e.Message)
-                            );
                     QueuedLogger.LogWarning(
                         $"Local address lookup failed; keeping {Address ?? "no address"}: {reason}"
                     );
-                }
                 lookupFailing = true;
                 return;
             }
@@ -183,15 +175,13 @@ namespace QuestNav.Network
             return assignedAddresses().FirstOrDefault(a => IsUsable(a) && a.ToString() == current);
         }
 
-        /// <summary>True for an IPv4 address other than loopback, unspecified, or broadcast.</summary>
+        /// <summary>True for an IPv4 address other than loopback or unspecified.</summary>
         internal static bool IsUsable(IPAddress address)
         {
             if (address == null || address.AddressFamily != AddressFamily.InterNetwork)
                 return false;
             byte[] b = address.GetAddressBytes();
-            return b[0] != 0
-                && b[0] != 127
-                && !(b[0] == 255 && b[1] == 255 && b[2] == 255 && b[3] == 255);
+            return b[0] != 0 && b[0] != 127;
         }
 
         /// <summary>

@@ -30,15 +30,5 @@ namespace QuestNav.Native.AprilTag
             CornerUpperLeft2 = corner2;
             CornerUpperRight3 = corner3;
         }
-
-        /// <summary>Copies a libapriltag detection before its native result array is freed.</summary>
-        public static TagDetection From(AprilTagDetection detection) =>
-            new TagDetection(
-                detection.Id,
-                detection.CornerBottomRight0,
-                detection.CornerBottomLeft1,
-                detection.CornerUpperLeft2,
-                detection.CornerUpperRight3
-            );
     }
 }

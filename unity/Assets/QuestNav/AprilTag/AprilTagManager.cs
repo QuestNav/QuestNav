@@ -447,7 +447,6 @@ namespace QuestNav.QuestNav.AprilTag
                     detected = false;
                 }
 
-                // False when the detector couldn't convert the frame or threw
                 if (!detected)
                 {
                     yield return new WaitForSeconds(frameDelaySeconds);

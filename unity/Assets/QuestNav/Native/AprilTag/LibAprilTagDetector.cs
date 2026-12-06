@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using Unity.Collections;
 using UnityEngine;
@@ -8,28 +7,19 @@ namespace QuestNav.Native.AprilTag
     /// <summary>The University of Michigan libapriltag backend.</summary>
     public sealed class LibAprilTagDetector : ITagDetector
     {
-        private AprilTagDetector detector;
+        private readonly AprilTagDetector detector;
 
         public LibAprilTagDetector()
         {
-            // The detector takes ownership of the family and disposes it with itself
-            var family = new Tag36h11();
+            detector = new AprilTagDetector();
             try
             {
-                detector = new AprilTagDetector();
-                detector.AddFamily(family);
+                // The detector disposes the family with itself
+                detector.AddFamily(new Tag36h11());
             }
             catch
             {
-                try
-                {
-                    detector?.Dispose();
-                }
-                finally
-                {
-                    // Idempotent, so safe if the detector already disposed it
-                    family.Dispose();
-                }
+                detector.Dispose();
                 throw;
             }
         }
@@ -43,8 +33,6 @@ namespace QuestNav.Native.AprilTag
             List<TagDetection> detections
         )
         {
-            if (detector == null)
-                throw new ObjectDisposedException(nameof(LibAprilTagDetector));
             detections.Clear();
 
             // Null if the native image couldn't be allocated
@@ -56,15 +44,19 @@ namespace QuestNav.Native.AprilTag
             using var results = detector.Detect(image);
             foreach (var detection in results)
             {
-                detections.Add(TagDetection.From(detection));
+                detections.Add(
+                    new TagDetection(
+                        detection.Id,
+                        detection.CornerBottomRight0,
+                        detection.CornerBottomLeft1,
+                        detection.CornerUpperLeft2,
+                        detection.CornerUpperRight3
+                    )
+                );
             }
             return true;
         }
 
-        public void Dispose()
-        {
-            detector?.Dispose();
-            detector = null;
-        }
+        public void Dispose() => detector.Dispose();
     }
 }

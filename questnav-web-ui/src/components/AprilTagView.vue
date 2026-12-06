@@ -123,7 +123,8 @@
        apply immediately on Apply (no restart). The Permissive / Debug warning banners live INSIDE the
        Confidence Preset card so they're visually attached to their trigger and don't
        break the grid layout. -->
-  <details v-if="configStore.config?.enableAprilTagDetector" class="advanced-disclosure">
+  <details v-if="configStore.config?.enableAprilTagDetector" class="advanced-disclosure"
+           :open="detectorFallback !== null || undefined">
     <summary>Advanced</summary>
 
     <div class="settings-grid">

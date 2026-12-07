@@ -1,0 +1,25 @@
+#!/bin/sh
+set -e
+
+# Ensure executable permissions on runtime files
+chmod 755 /opt/NavLink/NavLink.py /opt/NavLink/bin/adb
+
+# Ensure ADB key directory exists and is owned by systemcore
+mkdir -p /home/systemcore/.android
+chown -R systemcore:systemcore /home/systemcore/.android 2>/dev/null || true
+
+# Stop any stray manual NavLink.py instances
+for pid in $(ps aux | awk '/[N]avLink\.py/ {print $2}'); do
+    kill "$pid" 2>/dev/null || true
+done
+
+# Reload udev rules for Meta Quest USB vendor ID (2833)
+udevadm control --reload-rules 2>/dev/null || true
+udevadm trigger 2>/dev/null || true
+
+# Reload systemd unit and restart the background service cleanly
+systemctl daemon-reload
+systemctl enable navlink.service
+systemctl restart navlink.service
+
+exit 0

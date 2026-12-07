@@ -1,0 +1,10 @@
+Package: NavLink
+Version: 1.0.0
+Architecture: aarch64
+Maintainer: c-eid
+Description: QuestNav USB manager
+X-Port: 5811
+X-Has-UI: true
+X-Auto-Start: true
+X-Icon-Path: /usr/share/NavLink.png
+X-Services: navlink.service

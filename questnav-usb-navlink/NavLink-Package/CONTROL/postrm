@@ -1,0 +1,5 @@
+#!/bin/sh
+rm -rf /opt/NavLink
+systemctl daemon-reload
+udevadm control --reload-rules && udevadm trigger
+exit 0

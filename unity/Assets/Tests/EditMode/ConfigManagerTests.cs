@@ -130,6 +130,24 @@ namespace QuestNav.Tests
         }
 
         [Test]
+        public async Task UnknownStoredDetectorBackendReadsAsLibAprilTag()
+        {
+            await (await OpenAsync(dbPath)).CloseAsync();
+            using (var db = new SQLiteConnection(dbPath))
+            {
+                db.InsertOrReplace(
+                    new ConfigTables.AprilTag { ID = 1, AprilTagDetectorBackend = 99 }
+                );
+            }
+
+            var manager = await OpenAsync(dbPath);
+            var backend = await manager.GetAprilTagDetectorBackendAsync();
+            await manager.CloseAsync();
+
+            Assert.AreEqual(ConfigTables.TagDetectorBackend.APRILTAG, backend);
+        }
+
+        [Test]
         public async Task UploadIsAppliedOnTheNextStart()
         {
             await CreateDatabaseAsync(dbPath, 1234);
@@ -211,6 +229,7 @@ namespace QuestNav.Tests
             manager.OnEnableHighQualityStreamsChanged += _ => order.Add("streamHighQuality");
             manager.OnEnablePassthroughStreamChanged += _ => order.Add("streamEnable");
             manager.OnAprilTagDetectorModeChanged += _ => order.Add("aprilTagMode");
+            manager.OnAprilTagDetectorBackendChanged += _ => order.Add("aprilTagBackend");
             manager.OnEnableAprilTagDetectorChanged += _ => order.Add("aprilTagEnable");
 
             await manager.InitializeAsync();
@@ -220,6 +239,8 @@ namespace QuestNav.Tests
             Assert.Less(order.IndexOf("streamHighQuality"), order.IndexOf("streamEnable"));
             // Enabling AprilTag reserves the camera at the resolution from the mode event
             Assert.Less(order.IndexOf("aprilTagMode"), order.IndexOf("aprilTagEnable"));
+            // and creates the detector from the backend event
+            Assert.Less(order.IndexOf("aprilTagBackend"), order.IndexOf("aprilTagEnable"));
         }
 
         [Test]

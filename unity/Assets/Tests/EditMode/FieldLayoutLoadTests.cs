@@ -56,11 +56,7 @@ namespace QuestNav.Tests
                     1e-6,
                     $"tag {tag.ID}"
                 );
-                Assert.Less(
-                    expected.Rotation.Minus(actual.Rotation).Angle,
-                    1e-6,
-                    $"tag {tag.ID}"
-                );
+                Assert.AreEqual(expected.Rotation, actual.Rotation, $"tag {tag.ID}");
             }
         }
 

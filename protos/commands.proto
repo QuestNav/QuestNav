@@ -79,7 +79,7 @@ enum QuestNavCommandType {
  * - Pitch (Y): Counter-clockwise (right-handed) rotation around Y axis
  * - Roll (X): Counter-clockwise (right-handed) rotation around the X axis
  * - Rotation: Counter-clockwise positive (right-hand coordinate system)
- * - Origin: Typically at one corner of the field (see field layout documentation)
+ * - Origin: That of the selected field layout: the blue alliance corner, or the field center for WPILib 2027
  */
 message ProtobufQuestNavPoseResetPayload {
   /*

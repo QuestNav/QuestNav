@@ -308,7 +308,9 @@ Restarts the app after the response is sent.
 
 ### POST /api/reset-pose
 
-Resets the pose to the field origin: position (0, 0, 0), heading 0. It goes through the same path as a robot
+Resets the pose to the origin of the
+[selected field layout](../4-apriltag-tracking/5-field-layout-and-native-interop.md#choosing-a-layout): position
+(0, 0, 0), heading 0. It goes through the same path as a robot
 `setPose` command, with these differences:
 
 - there is no latency compensation
@@ -362,8 +364,8 @@ resolution.
 
 ## AprilTag field layouts
 
-The app ships two layouts, `2026-rebuilt-welded.json` (the default) and `2025-reefscape-welded.json`. You can add
-your own. Custom layouts are stored on the headset and are looked up before the bundled ones. See
+The app ships four layouts: `2026-rebuilt-welded.json` (the default), `2025-reefscape-welded.json`, and a
+`-center-origin` version of each for WPILib 2027 robots. You can add your own. Custom layouts are stored on the headset and are looked up before the bundled ones. See
 [Field layout](../4-apriltag-tracking/5-field-layout-and-native-interop.md) for the file format.
 
 **Layout names**
@@ -386,6 +388,7 @@ effect after a restart.
 ```json
 [
   { "fileName": "2026-rebuilt-welded.json", "displayName": "2026 rebuilt welded", "source": "bundled", "tagCount": 32 },
+  { "fileName": "2026-rebuilt-welded-center-origin.json", "displayName": "2026 rebuilt welded center origin", "source": "bundled", "tagCount": 32 },
   { "fileName": "practice-field.json", "displayName": "practice field", "source": "custom", "tagCount": 8 }
 ]
 ```
@@ -400,7 +403,7 @@ Creates a custom layout, or replaces one with the same name. Limit: 1 MB.
 { "name": "practice-field", "content": "{ \"tags\": [ ... ], \"field\": { \"length\": 16.5, \"width\": 8.1 } }" }
 ```
 
-`content` is the WPILib `AprilTagFieldLayout` JSON, sent as a string. It must parse, contain at least one tag,
+`content` is the WPILib layout JSON (2026 or 2027 format), sent as a string. It must parse, contain at least one tag,
 give every tag a pose with finite numbers, and have no duplicate IDs.
 
 **Success:** 200 `{ "success": true, "fileName": "practice-field.json", "tagCount": 8 }`.

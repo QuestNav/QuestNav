@@ -39,6 +39,20 @@ uses whichever answers:
   [Testing & Simulation](./7-simulation.md) for setting and clearing it.
 - **Check the connection.** The **Status** tab of the web interface shows which address it connected to.
 
+## Field Origin
+
+WPILib 2027 moved the field origin from the blue alliance corner to the **center of the field**, with +X pointing toward
+the **blue** alliance wall. QuestNav reports poses in the coordinates of its selected field layout, and the default
+layout uses the 2026 origin. For a 2027 robot:
+
+1. Open the **AprilTag** tab of the web interface.
+2. Set **Field Layout** to the `center origin` version of your field, such as **2026 rebuilt welded center origin**.
+3. Restart the app.
+
+Without this, AprilTag alignment reports the robot in the wrong place and turned by 180 degrees. If the
+headset moves between a 2026 and a 2027 robot, change the layout each time. See
+[Choosing a Layout](../4-apriltag-tracking/5-field-layout-and-native-interop.md#choosing-a-layout).
+
 ## Which QuestNavLib to Use
 
 | | 2026 robot | 2027 robot |
@@ -46,6 +60,7 @@ uses whichever answers:
 | Robot controller | roboRIO | SystemCore |
 | WPILib | 2026, Java 17 | 2027, Java 25 |
 | WPILib packages | `edu.wpi.first.*` | `org.wpilib.*` |
+| Field layout in the app | `2026-rebuilt-welded.json` | `2026-rebuilt-welded-center-origin.json` |
 | QuestNavLib releases | `2026-*` (newest: `2026-3.0.0-beta`) | 2027 releases |
 | Vendordep version key | `"frcYear": "2026"` | `"wpilibVersion": "2027.1-1"` |
 | Alignment state, reset epoch, protocol version API | No | Yes |

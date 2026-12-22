@@ -147,6 +147,9 @@ classes (`gg.questnav.questnav.*`) keep their names.
 For classes not listed here (the command framework, SmartDashboard, the AprilTag field layouts), use the package
 names from the WPILib 2027 documentation for your WPILib version.
 
+WPILib 2027 also moved the field origin to the center of the field, so a 2027 robot needs a different field layout
+selected in the app. See [Field Origin](./14-systemcore-2027.md#field-origin).
+
 ## Basic Usage
 
 QuestNav communicates with your robot through NetworkTables. The class provides methods to access pose data from the Quest headset.
@@ -577,6 +580,9 @@ private boolean shouldReject(Pose3d pose) {
         || pose.getY() > FIELD_LAYOUT.getFieldWidth();
 }
 ```
+
+On a 2027 robot the origin is the center of the field, so compare against half the length and width on both sides
+instead: `Math.abs(pose.getX()) > length / 2` and `Math.abs(pose.getY()) > width / 2`.
 
 Use this in your pose processing loop to skip measurements that are clearly outside the field before feeding
 them to your pose estimator.

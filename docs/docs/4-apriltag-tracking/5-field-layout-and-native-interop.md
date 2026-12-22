@@ -10,12 +10,21 @@ This page describes how field layout data is loaded and how QuestNav interfaces 
 
 ### Choosing a Layout
 
-The layout is chosen in the AprilTag tab of the web interface (**Field Layout**). The app ships two:
+The layout is chosen in the AprilTag tab of the web interface (**Field Layout**). The app ships two
+fields, each with both [field origins](./2-coordinate-systems.md#frc-field-coordinates):
 
-| File | Field |
-|---|---|
-| `2026-rebuilt-welded.json` | 2026 REBUILT, welded field (default) |
-| `2025-reefscape-welded.json` | 2025 REEFSCAPE, welded field |
+| File | Field | Use with |
+|---|---|---|
+| `2026-rebuilt-welded.json` | 2026 REBUILT, welded field (default) | WPILib 2026 |
+| `2026-rebuilt-welded-center-origin.json` | 2026 REBUILT, welded field | WPILib 2027 |
+| `2025-reefscape-welded.json` | 2025 REEFSCAPE, welded field | WPILib 2026 |
+| `2025-reefscape-welded-center-origin.json` | 2025 REEFSCAPE, welded field | WPILib 2027 |
+
+:::warning
+The layout must use the same origin as your robot code. With the wrong one, every pose is in the wrong place and
+turned by 180 degrees. The app can't tell which origin the robot uses, and the default is the WPILib 2026
+one, so **select a `-center-origin` layout for a WPILib 2027 robot**.
+:::
 
 The app reads the selected layout once, at startup (`QuestNav.cs` calls `LoadJsonFromFileAsync` with the configured
 file name). **A layout change takes effect after a restart**; the web interface shows a banner when one is needed.
@@ -41,7 +50,7 @@ rename and delete your own layouts, such as a practice field.
   - Bundled names: a custom layout cannot use one (compared case-insensitively), so it never shadows a bundled
     layout.
 - **Content.** The upload must:
-  - parse as a WPILib `AprilTagFieldLayout`
+  - parse as a WPILib layout file, from 2026 (`AprilTagFieldLayout`) or 2027 (`Field`)
   - contain at least one tag
   - give every tag a pose with finite numbers
   - have no duplicate IDs
@@ -53,7 +62,18 @@ If the selected file can't be loaded at startup, the error is logged and the det
 
 ### JSON Format
 
-The layout file follows the WPILib field layout format. Each tag entry contains:
+The layout file follows the WPILib field layout format. WPILib 2027 renamed two keys, and QuestNav reads both versions:
+
+| | WPILib 2026 and earlier | WPILib 2027 |
+|---|---|---|
+| Tag list | `tags` | `field-tags` |
+| Field size | `field` | `field-dimensions` |
+| Origin | Blue alliance corner | Center of the field |
+
+Tag positions are used as written, never converted from one origin to the other. The keys only tell the app where to
+expect the field edges when it checks a pose reset. Other keys in the file, such as `field-image`, are ignored.
+
+Each tag entry contains:
 
 ```json
 {
@@ -67,7 +87,7 @@ The layout file follows the WPILib field layout format. Each tag entry contains:
 }
 ```
 
-- **Translation**: Tag center position in meters, in FRC field coordinates (origin at blue alliance corner)
+- **Translation**: Tag center position in meters, in FRC field coordinates, relative to the layout's origin
 - **Rotation**: Tag orientation as a quaternion in FRC coordinates (the tag's normal direction)
 
 ### Tag Size
@@ -79,7 +99,7 @@ new AprilTagFieldLayout()             // standard FRC tags
 new AprilTagFieldLayout(0.2032)       // overload, for different-sized tags (meters)
 ```
 
-The size is not carried in the layout JSON — the WPILib schema has only `tags` and `field` — so a practice field printed with different-sized tags must pass an explicit size to the overload.
+The size is not carried in the layout JSON — the WPILib schema has the tags and the field size, but no tag size — so a practice field printed with different-sized tags must pass an explicit size to the overload.
 
 ### 3D Corner Computation
 

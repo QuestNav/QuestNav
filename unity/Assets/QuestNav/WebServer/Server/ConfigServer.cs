@@ -1390,7 +1390,7 @@ namespace QuestNav.WebServer.Server
         /// one tag, finite translations, and no duplicate IDs. Returns the deserialized
         /// layout (and tagCount) on success.
         /// </summary>
-        private static bool TryValidateFieldLayoutJson(
+        internal static bool TryValidateFieldLayoutJson(
             string json,
             out int tagCount,
             out string error
@@ -1410,7 +1410,9 @@ namespace QuestNav.WebServer.Server
             }
             if (parsed == null || parsed.Tags == null || parsed.Tags.Count == 0)
             {
-                error = "Layout must contain at least one tag in the 'tags' array.";
+                error =
+                    "Layout must contain at least one tag in the 'tags' array "
+                    + "('field-tags' in WPILib 2027 files).";
                 return false;
             }
             var seenIds = new HashSet<int>();

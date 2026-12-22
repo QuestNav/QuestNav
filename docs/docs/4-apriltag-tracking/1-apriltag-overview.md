@@ -49,7 +49,7 @@ delivers frames.
 ## Detection in brief
 
 1. **Capture** a passthrough camera frame and convert it to grayscale.
-2. **Detect** tag36h11 tags with libapriltag.
+2. **Detect** tag36h11 tags with libapriltag, or with NAPA if **Tag Detector** under Advanced is set to it.
 3. **Filter**: drop tags in the **Ignored Tag IDs** list and tags that are not in the field layout. The frame is
    used only if at least **Minimum Tags Required** tags are left (2 to 4).
 4. **Solve** the camera pose from all tag corners at once with PoseLib, convert it to FRC field coordinates, and

@@ -1,6 +1,7 @@
 using System;
 using QuestNav.QuestNav.Geometry;
 using UnityEngine;
+using TagDetectorBackend = QuestNav.Config.Config.TagDetectorBackend;
 
 namespace QuestNav.WebServer
 {
@@ -101,6 +102,11 @@ namespace QuestNav.WebServer
         /// JPEG quality the passthrough stream is running at, or null when it is not running.
         /// </summary>
         private int? passthroughStreamQuality;
+
+        /// <summary>
+        /// Tag detector backend that is running, or null while the AprilTag detector is off.
+        /// </summary>
+        private TagDetectorBackend? runningTagDetectorBackend;
         #endregion
 
         #region Public Update Methods
@@ -192,6 +198,19 @@ namespace QuestNav.WebServer
                 passthroughStreamQuality = quality;
             }
         }
+
+        /// <summary>
+        /// Updates the tag detector backend that is running, which differs from the configured
+        /// one when NAPA couldn't load.
+        /// </summary>
+        /// <param name="running">Running backend, or null while the AprilTag detector is off.</param>
+        public void UpdateTagDetectorStatus(TagDetectorBackend? running)
+        {
+            lock (statusLock)
+            {
+                runningTagDetectorBackend = running;
+            }
+        }
         #endregion
 
         #region Public Query Methods
@@ -269,6 +288,9 @@ namespace QuestNav.WebServer
                         : null,
                     passthroughStreamFramerate = passthroughStreamFramerate,
                     passthroughStreamQuality = passthroughStreamQuality,
+
+                    // Same numbers as the config's detectorBackend; null while detection is off
+                    runningTagDetectorBackend = (int?)runningTagDetectorBackend,
 
                     // Timestamp
                     timestamp = System.DateTimeOffset.UtcNow.ToUnixTimeSeconds(),

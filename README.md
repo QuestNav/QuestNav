@@ -45,3 +45,9 @@ See the [Contributing Guide](https://questnav.gg/docs/development/contributing) 
 ## License
 
 This project is licensed under the [MIT License](LICENSE).
+
+The optional NAPA tag detector is not covered by the MIT License. Its prebuilt libraries in `unity/Assets/Plugins/napa`
+(see [native/napa](native/napa/README.md)) are licensed separately, and its license files ship in the app under
+`unity/Assets/StreamingAssets/napa-*.txt`.
+
+NAPA, Copyright (c) 2026 Zachary Wilson. Licensed under the NAPA QuestNav Integration License.

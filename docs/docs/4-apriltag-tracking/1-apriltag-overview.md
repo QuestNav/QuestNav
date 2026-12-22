@@ -140,7 +140,8 @@ only nudges the estimate.
 The fused pose goes out on `/QuestNav/frameData` (a `ProtobufQuestNavFrameData` protobuf) on every main-loop
 frame, up to 120 Hz. This happens even with the detector off, in which case it is the VIO pose. Each frame carries:
 
-- `pose3d`: the headset pose in FRC field coordinates (meters, origin at the blue alliance corner)
+- `pose3d`: the headset pose in FRC field coordinates (meters, with the origin of the selected
+  [field layout](./5-field-layout-and-native-interop.md#choosing-a-layout))
 - `isTracking`, `frame_count`, `timestamp`, `server_timestamp`
 - `alignment_state`: `UNALIGNED`, `POSE_RESET`, `TAG_ALIGNED` or `REALIGNING`
 - `reset_epoch`: changes whenever the pose is re-placed instead of following motion
@@ -172,6 +173,9 @@ QuestNavLib turns these into `PoseFrame`s. See [Robot Code](../1-getting-started
 
 ### Heading is rotated
 
+- **Wrong field origin.** If the heading is off by 180 degrees and the position is wrong too, the selected layout uses
+  the other WPILib year's origin. This does not correct itself. See
+  [Choosing a Layout](./5-field-layout-and-native-interop.md#choosing-a-layout).
 - **Bad alignment frame.** Heading comes from the Phase 1 frame and is not corrected in Phase 2. If that frame
   was bad, the position error it causes makes the gate reject good frames, and the re-alignment above sets the
   heading again. A heading error small enough to keep passing the gate stays until the next alignment.

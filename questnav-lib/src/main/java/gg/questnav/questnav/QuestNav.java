@@ -61,8 +61,8 @@ import org.wpilib.system.Timer;
  * questNav.onTrackingAcquired(() -> System.out.println("Quest tracking acquired!"));
  * questNav.onLowBattery(20, level -> DriverStationErrors.reportWarning("Quest battery low: " + level + "%", false));
  *
- * // Set initial robot pose (required for field-relative tracking)
- * Pose2d initialPose = new Pose2d(1.0, 2.0, Rotation2d.fromDegrees(90));
+ * // Set initial Quest pose (required for field-relative tracking): blue side, facing the red wall
+ * Pose3d initialPose = new Pose3d(6.5, -1.5, 0.5, new Rotation3d(0.0, 0.0, Math.PI));
  * questNav.setPose(initialPose);
  *
  * // In robot periodic methods
@@ -82,7 +82,10 @@ import org.wpilib.system.Timer;
  * <p>QuestNav uses the WPILib field coordinate system:
  *
  * <ul>
- *   <li><strong>X-axis:</strong> Forward direction (towards opposing alliance)
+ *   <li><strong>Origin:</strong> That of the field layout selected in the QuestNav app. WPILib 2027
+ *       needs a center-origin layout
+ *   <li><strong>X-axis:</strong> Along the field length, towards the blue alliance wall with a
+ *       center-origin layout
  *   <li><strong>Y-axis:</strong> Left direction (when facing forward)
  *   <li><strong>Rotation:</strong> Counter-clockwise positive (standard mathematical convention)
  *   <li><strong>Units:</strong> Meters for translation, radians for rotation
@@ -508,16 +511,15 @@ public class QuestNav {
     // --- Low battery ---
     if (onLowBatteryCallback != null) {
       getBatteryPercent()
-          .ifPresent(
-              level -> {
-                if (level <= lowBatteryThreshold && !lowBatteryFired) {
-                  onLowBatteryCallback.accept(level);
-                  lowBatteryFired = true;
-                } else if (level > lowBatteryThreshold) {
-                  // Reset so the callback can fire again if battery dips below again
-                  lowBatteryFired = false;
-                }
-              });
+          .ifPresent(level -> {
+            if (level <= lowBatteryThreshold && !lowBatteryFired) {
+              onLowBatteryCallback.accept(level);
+              lowBatteryFired = true;
+            } else if (level > lowBatteryThreshold) {
+              // Reset so the callback can fire again if battery dips below again
+              lowBatteryFired = false;
+            }
+          });
     }
   }
 
@@ -564,7 +566,8 @@ public class QuestNav {
    *
    * <pre>{@code
    * // Set Quest pose at autonomous start (if you know the Quest's position directly)
-   * Pose3d questPose = new Pose3d(1.5, 5.5, new Rotation3d(0.0, 0.0, 0.0)));
+   * // The origin is the field center: this is on the blue side, facing the red wall
+   * Pose3d questPose = new Pose3d(6.5, -1.5, 0.5, new Rotation3d(0.0, 0.0, Math.PI));
    * questNav.setPose(questPose);
    *
    * // If you know the robot pose, apply mounting offset to get Quest pose

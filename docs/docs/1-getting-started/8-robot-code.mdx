@@ -41,8 +41,8 @@ There is one QuestNav app for both seasons, but two lines of QuestNavLib, one pe
 | 2026 (roboRIO) | 2026, Java 17, `edu.wpi.first.*` | The latest `2026-*` release (the URL below) |
 | 2027 (SystemCore) | 2027, Java 25, `org.wpilib.*` | A 2027 release's `questnavlib.json`; see [SystemCore and WPILib 2027](./14-systemcore-2027.md) |
 
-The code on this page is the same for both apart from the WPILib imports; see
-[2026 and 2027 imports](#2026-and-2027-imports). The [alignment state and reset epoch](#alignment-state-and-pose-jumps)
+The code on this page is the same for both apart from the WPILib imports (see
+[2026 and 2027 imports](#2026-and-2027-imports)) and the [field origin](./14-systemcore-2027.md#field-origin). The [alignment state and reset epoch](#alignment-state-and-pose-jumps)
 and the protocol version API need a library built for protocol version 2, which so far is only the 2027 line.
 
 ## Verifying Setup
@@ -63,8 +63,8 @@ Use AdvantageScope to verify that QuestNav data is being published to NetworkTab
 If values are updating, QuestNav is successfully communicating with your robot.
 
 :::note
-On a 2026 robot a dashboard may fail to decode `frameData` and `deviceData`, even though they arrive and robot code
-reads them fine. See [SystemCore and WPILib 2027](./14-systemcore-2027.md#dashboards-on-2026-robots).
+On a 2026 or 2027 robot a dashboard may fail to decode `frameData` and `deviceData`, even though they arrive and robot code
+reads them fine. See [SystemCore and WPILib 2027](./14-systemcore-2027.md#dashboards-and-the-geometry-schema).
 :::
 
 ## Adding QuestNav to Your Project
@@ -144,8 +144,11 @@ classes (`gg.questnav.questnav.*`) keep their names.
 | `edu.wpi.first.wpilibj.Timer` | `org.wpilib.system.Timer` |
 | `edu.wpi.first.wpilibj.TimedRobot` | `org.wpilib.framework.TimedRobot` |
 
-For classes not listed here (the command framework, SmartDashboard, the AprilTag field layouts), use the package
-names from the WPILib 2027 documentation for your WPILib version.
+For classes not listed here (such as the command framework or SmartDashboard), use the package names from the WPILib
+2027 documentation for your WPILib version. `AprilTagFieldLayout` is replaced by `org.wpilib.fields.Field`.
+
+WPILib 2027 also moved the field origin to the center of the field, so a 2027 robot needs a different field layout
+selected in the app, and field poses in your code need converting. See [Field Origin](./14-systemcore-2027.md#field-origin).
 
 ## Basic Usage
 
@@ -575,6 +578,21 @@ private boolean shouldReject(Pose3d pose) {
         || pose.getX() > FIELD_LAYOUT.getFieldLength()
         || pose.getY() < 0.0
         || pose.getY() > FIELD_LAYOUT.getFieldWidth();
+}
+```
+
+On a 2027 robot the origin is the center of the field, so the limits are half the field size on each side:
+
+```java title="e.g. QuestNavSubsystem.java (WPILib 2027)"
+import org.wpilib.fields.Field;
+import org.wpilib.fields.Fields;
+import org.wpilib.math.geometry.Pose3d;
+
+private static final Field FIELD = Field.loadField(Fields.DEFAULT_FIELD);
+
+private boolean shouldReject(Pose3d pose) {
+    return Math.abs(pose.getX()) > FIELD.getFieldLength() / 2
+        || Math.abs(pose.getY()) > FIELD.getFieldWidth() / 2;
 }
 ```
 

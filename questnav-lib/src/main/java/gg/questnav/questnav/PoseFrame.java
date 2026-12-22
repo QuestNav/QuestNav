@@ -52,7 +52,8 @@ import org.wpilib.util.protobuf.ProtobufSerializable;
  * <p>The pose data follows WPILib field coordinate conventions:
  *
  * <ul>
- *   <li>X-axis: Forward (towards opposing alliance)
+ *   <li>X-axis: Along the field length, towards the blue alliance wall with a center-origin field
+ *       layout selected in the QuestNav app
  *   <li>Y-axis: Left (when facing forward)
  *   <li>Rotation: Counter-clockwise positive
  *   <li>Units: Meters for translation, radians for rotation

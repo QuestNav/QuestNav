@@ -144,8 +144,8 @@ classes (`gg.questnav.questnav.*`) keep their names.
 | `edu.wpi.first.wpilibj.Timer` | `org.wpilib.system.Timer` |
 | `edu.wpi.first.wpilibj.TimedRobot` | `org.wpilib.framework.TimedRobot` |
 
-For classes not listed here (the command framework, SmartDashboard, the AprilTag field layouts), use the package
-names from the WPILib 2027 documentation for your WPILib version.
+For classes not listed here (such as the command framework or SmartDashboard), use the package names from the WPILib
+2027 documentation for your WPILib version. `AprilTagFieldLayout` is replaced by `org.wpilib.fields.Field`.
 
 WPILib 2027 also moved the field origin to the center of the field, so a 2027 robot needs a different field layout
 selected in the app. See [Field Origin](./14-systemcore-2027.md#field-origin).
@@ -581,8 +581,20 @@ private boolean shouldReject(Pose3d pose) {
 }
 ```
 
-On a 2027 robot the origin is the center of the field, so compare against half the length and width on both sides
-instead: `Math.abs(pose.getX()) > length / 2` and `Math.abs(pose.getY()) > width / 2`.
+On a 2027 robot the origin is the center of the field, so the limits are half the field size on each side:
+
+```java title="e.g. QuestNavSubsystem.java (WPILib 2027)"
+import org.wpilib.fields.Field;
+import org.wpilib.fields.Fields;
+import org.wpilib.math.geometry.Pose3d;
+
+private static final Field FIELD = Field.loadField(Fields.DEFAULT_FIELD);
+
+private boolean shouldReject(Pose3d pose) {
+    return Math.abs(pose.getX()) > FIELD.getFieldLength() / 2
+        || Math.abs(pose.getY()) > FIELD.getFieldWidth() / 2;
+}
+```
 
 Use this in your pose processing loop to skip measurements that are clearly outside the field before feeding
 them to your pose estimator.

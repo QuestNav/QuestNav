@@ -72,7 +72,7 @@ enum QuestNavCommandType {
  * 
  * Coordinate System:
  * - Uses WPILib field-relative coordinate system
- * - X-axis: Forward (towards opposing alliance)
+ * - X-axis: Along the field length (towards the red alliance wall, or the blue one for WPILib 2027)
  * - Y-axis: Left (when facing forward)
  * - Z-axis: Up
  * - Yaw (Z): Counter-clockwise (right-handed) rotation around the Z axis

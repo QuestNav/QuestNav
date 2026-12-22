@@ -82,7 +82,10 @@ import org.wpilib.system.Timer;
  * <p>QuestNav uses the WPILib field coordinate system:
  *
  * <ul>
- *   <li><strong>X-axis:</strong> Forward direction (towards opposing alliance)
+ *   <li><strong>Origin:</strong> That of the field layout selected in the QuestNav app. WPILib 2027
+ *       needs a center-origin layout
+ *   <li><strong>X-axis:</strong> Along the field length, towards the blue alliance wall with a
+ *       center-origin layout
  *   <li><strong>Y-axis:</strong> Left direction (when facing forward)
  *   <li><strong>Rotation:</strong> Counter-clockwise positive (standard mathematical convention)
  *   <li><strong>Units:</strong> Meters for translation, radians for rotation

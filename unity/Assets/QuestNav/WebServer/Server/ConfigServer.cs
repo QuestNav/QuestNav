@@ -1209,41 +1209,13 @@ namespace QuestNav.WebServer.Server
             string bundledDir = FileManager.GetStaticFilesPath("apriltag/fieldlayouts");
             foreach (var fileName in QuestNavConstants.AprilTag.BUNDLED_FIELD_LAYOUTS)
             {
-                int tagCount = 0;
-                try
-                {
-#if UNITY_ANDROID && !UNITY_EDITOR
-                    // Bundled JSONs live inside the APK; extract them on demand so we can
-                    // count tags. Subsequent loads are no-ops because the file already
-                    // exists in persistent storage.
-                    await FileManager.ExtractAndroidFileAsync(
-                        fileName,
-                        "apriltag/fieldlayouts",
-                        bundledDir
-                    );
-#else
-                    await Task.CompletedTask;
-#endif
-                    string filePath = Path.Combine(bundledDir, fileName);
-                    if (File.Exists(filePath))
-                    {
-                        tagCount = CountTagsInLayoutFile(filePath);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    QueuedLogger.LogWarning(
-                        $"Could not introspect bundled field layout '{fileName}': {ex.Message}"
-                    );
-                }
-
                 entries.Add(
                     new AprilTagFieldLayoutEntry
                     {
                         fileName = fileName,
                         displayName = MakeFieldLayoutDisplayName(fileName),
                         source = "bundled",
-                        tagCount = tagCount,
+                        tagCount = CountTagsInLayoutFile(Path.Combine(bundledDir, fileName)),
                     }
                 );
             }

@@ -44,6 +44,7 @@ namespace QuestNav.QuestNav.AprilTag
         private readonly MonoBehaviour coroutineHost;
         private Coroutine captureCoroutine;
         private float frameDelaySeconds;
+        private readonly FrameSchedule frameSchedule = new FrameSchedule();
         private Transform3d camToHeadset;
         private bool isLensOffsetInitialized = false;
         private int cachedWidth = 0;
@@ -318,7 +319,7 @@ namespace QuestNav.QuestNav.AprilTag
 
             // Only ask the arbiter to re-apply when we are currently the active high-priority
             // requester AND the resolution actually changed. A pure FPS change does not need
-            // to bounce the camera (the framerate is enforced by the coroutine's WaitForSeconds).
+            // to bounce the camera (the framerate is enforced by frameSchedule).
             if (resolutionChanged && detectorActive)
             {
                 cameraArbiter.Reserve(
@@ -329,6 +330,7 @@ namespace QuestNav.QuestNav.AprilTag
             }
 
             frameDelaySeconds = 1.0f / configuration.Framerate;
+            frameSchedule.RateHz = configuration.Framerate;
             // Rebuild the ignore set on each config change. The capture coroutine reads
             // ignoredIdSet on every frame; replacing the reference atomically is safe
             // because both reads and writes happen on the Unity main thread (the coroutine
@@ -385,6 +387,16 @@ namespace QuestNav.QuestNav.AprilTag
                     yield return null;
                     continue;
                 }
+
+                // Detect only on frames the schedule picks by exposure time, so the rate
+                // doesn't depend on how long detection takes
+                long exposureTicks = cameraAccess.Timestamp.Ticks;
+                if (!frameSchedule.IsDue(exposureTicks))
+                {
+                    yield return null;
+                    continue;
+                }
+                frameSchedule.Take(exposureTicks);
 
                 // Use hardware exposure time to build a capture timestamp in the
                 // Time.timeAsDouble domain. Timestamp is UTC, so it must pair with UtcNow;
@@ -603,7 +615,7 @@ namespace QuestNav.QuestNav.AprilTag
                     }
                 }
 
-                yield return new WaitForSeconds(frameDelaySeconds);
+                yield return null;
             }
         }
 

@@ -8,9 +8,9 @@ QuestNav supports both 2026 robots (roboRIO, WPILib 2026) and 2027 robots (Syste
 on the headset for both, while the robot side needs the QuestNavLib line for its WPILib year.
 
 :::warning Not yet validated on SystemCore hardware
-SystemCore support is built against WPILib `2027.0.0-alpha-8`, both the app's NetworkTables library and the 2027
-QuestNavLib. It has not been tested on a SystemCore yet. Treat the SystemCore connection details below as expected
-behavior, and report what you see on the [QuestNav Discord](https://discord.gg/CsRjKfn8Xa) or
+The 2027 QuestNavLib is built against WPILib `2027.1-1.0-beta`, and the app's NetworkTables library against
+`2027.0.0-alpha-8`. SystemCore support has not been tested on a SystemCore yet. Treat the SystemCore connection
+details below as expected behavior, and report what you see on the [QuestNav Discord](https://discord.gg/CsRjKfn8Xa) or
 [GitHub](https://github.com/QuestNav/QuestNav/issues).
 :::
 
@@ -47,7 +47,7 @@ uses whichever answers:
 | WPILib | 2026, Java 17 | 2027, Java 25 |
 | WPILib packages | `edu.wpi.first.*` | `org.wpilib.*` |
 | QuestNavLib releases | `2026-*` (newest: `2026-3.0.0-beta`) | 2027 releases |
-| Vendordep year key | `"frcYear": "2026"` | `"wpilibYear": "2027_alpha7"` |
+| Vendordep version key | `"frcYear": "2026"` | `"wpilibVersion": "2027.1-1"` |
 | Alignment state, reset epoch, protocol version API | No | Yes |
 | Version check | Warns every 5 s when the release versions differ | Warns once if the app's protocol version is unsupported |
 
@@ -63,14 +63,13 @@ Install the vendordep from [Robot Code Setup](./8-robot-code.mdx#installation-st
 ### 2027 robots
 
 Download `questnavlib.json` from a QuestNav release on the
-[releases page](https://github.com/QuestNav/QuestNav/releases) whose file has a `wpilibYear` key. Then copy it into
+[releases page](https://github.com/QuestNav/QuestNav/releases) whose file has a `wpilibVersion` key. Then copy it into
 your project's `vendordeps` folder, or install its `jsonUrl` with **WPILib: Manage Vendor Libraries**.
 
 - **No release yet.** At the time of writing no 2027 QuestNavLib release has been published. Until one is, build
   the library yourself; see [Until a 2027 release is published](#until-a-2027-release-is-published).
-- **Matching the WPILib release.** The library is built against WPILib `2027.0.0-alpha-8`, so install that
-  release. Its year key is `2027_alpha7`, which is the vendordep's `wpilibYear`, so the vendordep loads in a
-  `2027.0.0-alpha-8` project.
+- **Matching the WPILib release.** The library is built against WPILib `2027.1-1.0-beta`. Its vendordep has
+  `"wpilibVersion": "2027.1-1"`, so it loads with any `2027.1-1.x` release of WPILib, but not with the 2027 alphas.
 - **Imports.** Code is the same as on a 2026 robot apart from the WPILib imports; see
   [2026 and 2027 imports](./8-robot-code.mdx#2026-and-2027-imports).
 
@@ -85,8 +84,8 @@ publish it into the Maven folder of your WPILib 2027 install, which robot projec
    ```bash
    ./gradlew publishAllPublicationsToWpilibLocalRepository -PwpilibLocalMaven=<WPILib Maven folder>
    ```
-   The folder is `C:\Users\Public\wpilib\2027_alpha7\maven` on Windows, `$HOME/.wpilib/2027_alpha7/maven` on
-   macOS, and `$HOME/.local/share/wpilib/2027_alpha7/maven` on Linux (`$XDG_DATA_HOME/wpilib/2027_alpha7/maven` if
+   The folder is `C:\Users\Public\wpilib\2027\maven` on Windows, `$HOME/wpilib/2027/maven` on macOS, and
+   `$HOME/.local/share/wpilib/2027/maven` on Linux (`$XDG_DATA_HOME/wpilib/2027/maven` if
    `XDG_DATA_HOME` is set). Write `$HOME`, not `~`: the shell doesn't expand `~` after `-PwpilibLocalMaven=`.
 3. Copy `questnav-lib/build/generated/vendordeps/questnavlib.json` into your robot project's `vendordeps` folder.
 

@@ -508,16 +508,15 @@ public class QuestNav {
     // --- Low battery ---
     if (onLowBatteryCallback != null) {
       getBatteryPercent()
-          .ifPresent(
-              level -> {
-                if (level <= lowBatteryThreshold && !lowBatteryFired) {
-                  onLowBatteryCallback.accept(level);
-                  lowBatteryFired = true;
-                } else if (level > lowBatteryThreshold) {
-                  // Reset so the callback can fire again if battery dips below again
-                  lowBatteryFired = false;
-                }
-              });
+          .ifPresent(level -> {
+            if (level <= lowBatteryThreshold && !lowBatteryFired) {
+              onLowBatteryCallback.accept(level);
+              lowBatteryFired = true;
+            } else if (level > lowBatteryThreshold) {
+              // Reset so the callback can fire again if battery dips below again
+              lowBatteryFired = false;
+            }
+          });
     }
   }
 

@@ -1,0 +1,4 @@
+#!/bin/sh
+systemctl disable --now navlink.service 2>/dev/null || true
+ADB_SERVER_SOCKET=tcp:127.0.0.1:5037 /opt/NavLink/bin/adb kill-server 2>/dev/null || true
+exit 0

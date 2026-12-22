@@ -1,0 +1,13 @@
+[Unit]
+Description=NavLink QuestNav USB Bridge
+After=network.target
+
+[Service]
+Type=simple
+Environment="HOME=/home/systemcore"
+ExecStart=/usr/bin/python3 /opt/NavLink/NavLink.py
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

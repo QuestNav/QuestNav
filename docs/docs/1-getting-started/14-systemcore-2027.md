@@ -92,23 +92,24 @@ publish it into the Maven folder of your WPILib 2027 install, which robot projec
 This builds version `2027-1.0.0-dev`. Rebuild to update it, and switch to a release's `questnavlib.json` once one is
 published.
 
-## Dashboards on 2026 Robots
+## Dashboards and the Geometry Schema
 
 QuestNav's `/QuestNav/frameData` and `/QuestNav/deviceData` topics use the `data.proto` schema, which imports
-WPILib's geometry types from `wpimath/protobuf/geometry3d.proto` (the 2027 file name). The app publishes the
-`data.proto` schema but leaves the geometry file for the robot to publish:
+WPILib's geometry types from `wpimath/protobuf/geometry3d.proto` (the WPILib `2027.0.0-alpha-8` file name). The app
+publishes the `data.proto` schema but leaves the geometry file for the robot to publish, and robots publish the same
+types (`wpi.proto.ProtobufPose3d` and friends) under other names:
 
-- **2027 robots** publish it as `wpimath/protobuf/geometry3d.proto` (the 2027 QuestNavLib's command publisher does so
-  itself), so dashboards can decode QuestNav's topics.
-- **2026 robots** publish the same types (`wpi.proto.ProtobufPose3d` and friends) as `geometry3d.proto`. The
-  import does not resolve, so AdvantageScope, Glass or OutlineViewer may show `frameData` and `deviceData` as
-  undecodable.
+- **2027 robots** on WPILib `2027.1-1.0-beta` publish them as `wpi/math/protobuf/geometry3d.proto`.
+- **2026 robots** publish them as `geometry3d.proto`.
+
+The import does not resolve on either, so AdvantageScope, Glass or OutlineViewer may show `frameData` and
+`deviceData` as undecodable.
 
 What is and isn't affected:
 
 - **Robot code is not affected.** QuestNavLib decodes the messages with compiled classes, and the bytes on the wire
   are unchanged. Log the values you need from robot code, such as `isConnected()`, `isTracking()` or the robot pose,
-  to see them on a 2026 dashboard.
+  to see them on a dashboard.
 - **Other topics decode normally.** `/QuestNav/version`, `/QuestNav/protocolVersion` and the camera stream topics
   are plain values.
 - **Command topics.** The app doesn't publish the schema for `/QuestNav/request` and `/QuestNav/response`
@@ -119,5 +120,5 @@ What is and isn't affected:
 
 - **Connecting to a SystemCore** through the robot network (`10.TE.AM.2`), USB (`172.27.0.1`) and its Wi-Fi access
   point (`172.30.0.1`)
-- **Dashboards decoding `frameData`** on a SystemCore, and the extent of the 2026 dashboard limitation above
+- **Dashboards decoding `frameData`** on a SystemCore, and the extent of the dashboard limitation above
 - **A 2026 roboRIO robot** with the current app and the 2026 QuestNavLib, end to end

@@ -173,6 +173,9 @@ QuestNavLib turns these into `PoseFrame`s. See [Robot Code](../1-getting-started
 
 ### Heading is rotated
 
+- **Wrong field origin.** If the heading is off by 180 degrees and the position is wrong too, the selected layout uses
+  the other WPILib year's origin. This does not correct itself. See
+  [Choosing a Layout](./5-field-layout-and-native-interop.md#choosing-a-layout).
 - **Bad alignment frame.** Heading comes from the Phase 1 frame and is not corrected in Phase 2. If that frame
   was bad, the position error it causes makes the gate reject good frames, and the re-alignment above sets the
   heading again. A heading error small enough to keep passing the gate stays until the next alignment.

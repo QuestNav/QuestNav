@@ -1,0 +1,65 @@
+NAPA QuestNav Integration License
+
+Copyright (c) 2026 Zachary Wilson
+
+1. Scope
+
+This license is offered by Zachary Wilson (the "Licensor") as an alternative to the GNU General Public License, version 3 only ("GPL-3.0-only"), for NAPA source code, binaries, and accompanying materials distributed by the Licensor with this license (the "Software"). It covers only material the Licensor owns or is authorized to license, including that material as incorporated into modified versions. It does not automatically apply to other NAPA releases.
+
+"QuestNav" means the project maintained and released at https://github.com/QuestNav/QuestNav by its maintainers, distributed without charge and not sold as a product.
+
+An "Integration" is QuestNav incorporating the Software for fiducial detection, localization, tracking, or related robotics functionality. Local modifications are included, as are working forks maintained solely to prepare contributions to QuestNav. An independently maintained distribution or renamed fork is included only if the Licensor designates its repository in writing. Incidental inclusion of QuestNav code or branding does not qualify an unrelated application or standalone NAPA library.
+
+2. Noncommercial purposes
+
+This license permits personal, educational, research, and nonprofit activities that are not undertaken for commercial advantage or monetary compensation. Educational or nonprofit status alone does not qualify an otherwise commercial activity.
+
+The following are excluded: sales, license fees, subscriptions, paid hosting or services using the Software, use in commercial operations, including internal commercial research and development, and distribution bundled with or to promote a commercial hardware or software product. Distribution without charge does not qualify an otherwise commercial activity.
+
+3. License grant
+
+Subject to these terms, the Licensor grants QuestNav's maintainers and contributors a worldwide, nonexclusive, royalty-free copyright license to use, reproduce, modify, compile, and prepare derivative works of the Software, and to link or otherwise combine it with other components, solely for the purposes in Section 2 involving an Integration. The same permissions are granted to users and distributors of an Integration.
+
+The Software and modifications may be distributed in source or binary form, without charge, as part of an Integration. Separate distribution without charge as a dependency, update, build artifact, or development package is permitted only when specifically identified as intended for an Integration and accompanied by this license.
+
+These permissions are granted directly by the Licensor on the same terms, without signature, registration, or individual approval. QuestNav maintainers and distributors may not grant broader permissions on the Licensor's behalf.
+
+4. Distribution conditions
+
+Distributions of the Software, including within an Integration, must:
+
+1. Include this license and preserve applicable copyright and third-party notices.
+2. Identify changes to the Software in the modified source files or accompanying change notices.
+3. Include the following attribution in accompanying legal notices, documentation, or an accessible application notices screen:
+
+   NAPA, Copyright (c) 2026 Zachary Wilson. Licensed under the NAPA QuestNav Integration License.
+
+No advertising acknowledgment or endorsement is required.
+
+5. Other code and licenses
+
+Independently authored components that are not derived from the Software, including QuestNav and its integration code, may remain under MIT or their other applicable licenses. This license does not require source disclosure or application of GPL-3.0-only to an Integration or its components. The Software itself is not licensed under MIT by this grant.
+
+Third-party materials and contributions remain subject to their respective licenses. This license grants no rights in another contributor's additions, Unity, Meta SDKs, or other third-party materials beyond rights the Licensor is authorized to grant. You must obtain any additional permissions required for your distribution.
+
+This is a separate alternative license. You may choose this license or another applicable license, including GPL-3.0-only where independently available, provided you comply with the chosen license's terms. This license does not amend, replace, restrict, or revoke rights independently granted under GPL-3.0-only, including commercial use permitted under that license. Exercising those GPL rights does not require acceptance of this license. The restrictions here apply only to this alternative license.
+
+The Licensor retains ownership of the Licensor's intellectual property in the Software and may offer it under other licenses, including separately negotiated commercial licenses. This license grants no exclusivity, commercial licensing preference, or right to negotiate commercial terms on the Licensor's behalf. Other licenses remain subject to rights already granted.
+
+6. Patents and trademarks
+
+For activities permitted by this license, the Licensor grants a royalty-free license under patent claims the Licensor controls that are necessarily infringed by the Software as supplied.
+
+No trademark rights are granted, except reasonable use of names to identify the Software's origin and reproduce required notices. No endorsement is implied.
+
+7. Term and termination
+
+This license continues indefinitely and is irrevocable while its terms are met. A later change to QuestNav's ownership or distribution model does not revoke rights validly granted for copies obtained through compliant distribution, subject to continued compliance with this license. Any subsequent commercial distribution, commercialization, or other use outside this license's scope requires separate authorization or another applicable license. Undesignated independent or renamed forks remain outside its scope.
+
+Rights granted under this license terminate for a party whose material breach remains uncured for 30 days after receipt of written notice identifying the breach. Timely cure prevents termination. The cure period grants no permission for activities outside this license's scope.
+
+Termination applies only to the person or organization in breach. It does not revoke permission for others to use or distribute an Integration in compliance with this license, or affect rights independently available under GPL-3.0-only.
+
+8. Disclaimer
+
+TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, THE SOFTWARE IS PROVIDED "AS IS," WITHOUT WARRANTIES, INCLUDING MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, TITLE, OR NON-INFRINGEMENT. THE LICENSOR SHALL NOT BE LIABLE FOR CLAIMS OR DAMAGES ARISING FROM THIS LICENSE OR THE USE OR DISTRIBUTION OF THE SOFTWARE, EXCEPT WHERE LIABILITY CANNOT LAWFULLY BE EXCLUDED.

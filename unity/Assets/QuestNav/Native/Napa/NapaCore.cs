@@ -36,6 +36,12 @@ namespace QuestNav.Native.Napa
         };
         private readonly NapaDetectionNative[] results = new NapaDetectionNative[MaxDetections];
 
+        /// <summary>
+        /// Whether to refit each tag's corners to all of its outer and inner edges. Experimental
+        /// and off by default. It never changes which tags are found.
+        /// </summary>
+        public bool FitTagEdges { get; set; }
+
         public NapaCore()
         {
             // A layout mismatch would make the library read past or short of the struct
@@ -70,7 +76,7 @@ namespace QuestNav.Native.Napa
             fixed (NapaDetectionNative* output = results)
             fixed (NapaParamsNative* p = &parameters)
             {
-                int count = NapaNatives.napa_detect(
+                int count = NapaNatives.napa_detect_options(
                     handle,
                     gray,
                     width,
@@ -78,11 +84,14 @@ namespace QuestNav.Native.Napa
                     stride,
                     p,
                     output,
-                    MaxDetections
+                    MaxDetections,
+                    0,
+                    0,
+                    FitTagEdges ? NapaNatives.NAPA_OPTION_FIT_TAG_EDGES : 0
                 );
                 // -1: invalid image or parameters; -2: allocation failed
                 if (count < 0)
-                    throw new InvalidOperationException($"napa_detect returned {count}");
+                    throw new InvalidOperationException($"napa_detect_options returned {count}");
                 for (int i = 0; i < count; i++)
                 {
                     detections.Add(ToTagDetection(output[i].id, output[i].corners));

@@ -148,6 +148,26 @@ namespace QuestNav.Tests
         }
 
         [Test]
+        public async Task NapaFitTagEdgesIsOffForOlderDatabasesAndSaved()
+        {
+            using (var db = new SQLiteConnection(dbPath))
+            {
+                // The table before this setting; opening adds the missing columns
+                db.Execute("CREATE TABLE AprilTag (ID INTEGER PRIMARY KEY)");
+                db.Execute("INSERT INTO AprilTag (ID) VALUES (1)");
+            }
+
+            var manager = await OpenAsync(dbPath);
+            Assert.IsFalse(await manager.GetNapaFitTagEdgesAsync());
+            await manager.SetNapaFitTagEdgesAsync(true);
+            await manager.CloseAsync();
+
+            manager = await OpenAsync(dbPath);
+            Assert.IsTrue(await manager.GetNapaFitTagEdgesAsync());
+            await manager.CloseAsync();
+        }
+
+        [Test]
         public async Task UploadIsAppliedOnTheNextStart()
         {
             await CreateDatabaseAsync(dbPath, 1234);
@@ -230,6 +250,7 @@ namespace QuestNav.Tests
             manager.OnEnablePassthroughStreamChanged += _ => order.Add("streamEnable");
             manager.OnAprilTagDetectorModeChanged += _ => order.Add("aprilTagMode");
             manager.OnAprilTagDetectorBackendChanged += _ => order.Add("aprilTagBackend");
+            manager.OnNapaFitTagEdgesChanged += _ => order.Add("napaFitTagEdges");
             manager.OnEnableAprilTagDetectorChanged += _ => order.Add("aprilTagEnable");
 
             await manager.InitializeAsync();
@@ -239,8 +260,10 @@ namespace QuestNav.Tests
             Assert.Less(order.IndexOf("streamHighQuality"), order.IndexOf("streamEnable"));
             // Enabling AprilTag reserves the camera at the resolution from the mode event
             Assert.Less(order.IndexOf("aprilTagMode"), order.IndexOf("aprilTagEnable"));
-            // and creates the detector from the backend event
+            // and creates the detector from the backend and edge fit events
             Assert.Less(order.IndexOf("aprilTagBackend"), order.IndexOf("aprilTagEnable"));
+            CollectionAssert.Contains(order, "napaFitTagEdges");
+            Assert.Less(order.IndexOf("napaFitTagEdges"), order.IndexOf("aprilTagEnable"));
         }
 
         [Test]

@@ -146,6 +146,18 @@
             {{ backend.label }}
           </option>
         </select>
+
+        <div v-if="pendingMode.detectorBackend === NAPA_BACKEND" class="detector-option">
+          <label class="checkbox-label">
+            <input type="checkbox" :checked="pendingMode.napaFitTagEdges ?? false"
+                   @change="handleNapaFitTagEdgesChange" />
+            Fit Tag Edges
+            <span v-if="isNapaFitTagEdgesDirty" class="dirty-badge">●</span>
+          </label>
+          <p class="detector-option-hint">
+            Experimental. Can help with blurred or overexposed tags, but detection takes longer.
+          </p>
+        </div>
       </ConfigField>
 
       <ConfigField title="Confidence Preset"
@@ -261,9 +273,10 @@ const CONFIDENCE_PRESETS = [
 ]
 
 // Mirrors Config.TagDetectorBackend on the server (0 = APRILTAG, 1 = NAPA).
+const NAPA_BACKEND = 1
 const DETECTOR_BACKENDS = [
   { value: 0, label: 'libapriltag' },
-  { value: 1, label: 'NAPA' }
+  { value: NAPA_BACKEND, label: 'NAPA' }
 ]
 
 // Use mock store if available (for testing), otherwise use real store
@@ -282,7 +295,8 @@ const pendingMode = ref<AprilTagDetectorMode>({
   fieldLayoutFile: '2026-rebuilt-welded.json',
   confidencePreset: 1,
   noiseScale: 1.0,
-  detectorBackend: 0
+  detectorBackend: 0,
+  napaFitTagEdges: false
 })
 
 // FRC tag36h11 IDs in current use never exceed ~40; clamp to 50 for headroom.
@@ -318,6 +332,9 @@ watch(() => configStore.config?.aprilTagDetectorMode, (newMode) => {
       }
       if (!userModifiedFields.value.has('detectorBackend') && newMode.detectorBackend !== undefined) {
         updated.detectorBackend = newMode.detectorBackend
+      }
+      if (!userModifiedFields.value.has('napaFitTagEdges') && newMode.napaFitTagEdges !== undefined) {
+        updated.napaFitTagEdges = newMode.napaFitTagEdges
       }
 
       pendingMode.value = updated
@@ -403,6 +420,7 @@ const isIgnoredIdsFieldDirty = computed(() => {
 const isConfidencePresetDirty = computed(() => userModifiedFields.value.has('confidencePreset'))
 const isNoiseScaleDirty = computed(() => userModifiedFields.value.has('noiseScale'))
 const isDetectorBackendDirty = computed(() => userModifiedFields.value.has('detectorBackend'))
+const isNapaFitTagEdgesDirty = computed(() => userModifiedFields.value.has('napaFitTagEdges'))
 
 // Backend the headset is actually running, polled from /api/status. It differs from the
 // saved choice when NAPA couldn't load and QuestNav fell back to libapriltag.
@@ -619,6 +637,12 @@ function handleDetectorBackendChange(event: Event) {
   }
 }
 
+function handleNapaFitTagEdgesChange(event: Event) {
+  const target = event.target as HTMLInputElement
+  pendingMode.value.napaFitTagEdges = target.checked
+  userModifiedFields.value.add('napaFitTagEdges')
+}
+
 function handleNoiseScaleChange(event: Event) {
   const target = event.target as HTMLInputElement
   const value = parseFloat(target.value)
@@ -780,6 +804,17 @@ function cancelChanges() {
   margin-bottom: 0.5rem;
   border-bottom: 1px solid var(--border-color);
   padding-bottom: 0.6rem;
+}
+
+.detector-option {
+  margin-top: 1rem;
+}
+
+.detector-option-hint {
+  /* Lines up with the label text, past the checkbox */
+  margin: 0.25rem 0 0 1.7rem;
+  font-size: 0.875rem;
+  color: var(--text-secondary);
 }
 
 /* Confidence Preset card uses a flex-column control area so the warning banner

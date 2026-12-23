@@ -24,7 +24,7 @@ the NAPA QuestNav Integration License. The 1.1.0 wheel's `LICENSE`, `NOTICE` and
 
 ## Conventions
 
-`napa_detect` returns corners in OpenCV order with pixel (0, 0)'s center at (0, 0). `NapaCore`
+`napa_detect_options` returns corners in OpenCV order with pixel (0, 0)'s center at (0, 0). `NapaCore`
 converts them to libapriltag's conventions, which PoseLib and `AprilTagFieldLayout.GetTagCorners`
 expect:
 

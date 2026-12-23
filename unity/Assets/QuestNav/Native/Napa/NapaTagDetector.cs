@@ -25,6 +25,13 @@ namespace QuestNav.Native.Napa
 
         public string Name => "NAPA";
 
+        /// <inheritdoc cref="NapaCore.FitTagEdges"/>
+        public bool FitTagEdges
+        {
+            get => core.FitTagEdges;
+            set => core.FitTagEdges = value;
+        }
+
         public bool Detect(
             NativeArray<Color32> colors,
             int width,

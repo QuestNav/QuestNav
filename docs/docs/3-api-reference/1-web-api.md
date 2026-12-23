@@ -92,7 +92,8 @@ Returns the current configuration.
     "fieldLayoutFile": "2026-rebuilt-welded.json",
     "confidencePreset": 1,
     "noiseScale": 1.0,
-    "detectorBackend": 0
+    "detectorBackend": 0,
+    "napaFitTagEdges": false
   },
   "enableDebugLogging": false,
   "timestamp": 1765759907
@@ -115,6 +116,7 @@ The values shown are the defaults.
 | `confidencePreset` | `0` Permissive, `1` Balanced, `2` Strict, `3` Debug. See [Kalman filter](../4-apriltag-tracking/4-kalman-filter.md#confidence-presets). |
 | `noiseScale` | AprilTag trust multiplier from 0.5 to 2.0. Higher values trust tags less. |
 | `detectorBackend` | Tag detector: `0` libapriltag, `1` NAPA. If NAPA's library can't load, libapriltag runs instead, and `/api/status` reports it in `runningTagDetectorBackend`. If NAPA fails on a frame, that frame is skipped. |
+| `napaFitTagEdges` | Experimental. Whether NAPA refits each tag's corners to all of its edges. libapriltag ignores it. |
 | `timestamp` | Unix time in seconds. |
 
 **Errors:** 500.
@@ -143,7 +145,8 @@ names are matched case-insensitively. The body has the same shape as the `GET` r
     "fieldLayoutFile": "2026-rebuilt-welded.json",
     "confidencePreset": 1,
     "noiseScale": 1.0,
-    "detectorBackend": 0
+    "detectorBackend": 0,
+    "napaFitTagEdges": false
   }
 }
 ```
@@ -151,8 +154,8 @@ names are matched case-insensitively. The body has the same shape as the `GET` r
 **Behavior**
 
 - **`aprilTagDetectorMode` is all or nothing.** It replaces the whole detector mode, so send every field. The
-  exceptions are `fieldLayoutFile`, `confidencePreset`, `noiseScale` and `detectorBackend`: when one of these is missing or empty,
-  its current value is kept.
+  exceptions are `fieldLayoutFile`, `confidencePreset`, `noiseScale`, `detectorBackend` and `napaFitTagEdges`: when one
+  of these is missing or empty, its current value is kept.
 - **Field layout changes take effect after a restart.** The app reads the layout only at startup. Every other
   detector setting applies right away.
 - **Team number and override are linked.** Setting `teamNumber` clears `debugIpOverride`, and setting

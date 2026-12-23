@@ -565,6 +565,7 @@ namespace QuestNav.WebServer.Server
                     confidencePreset = await configManager.GetAprilTagConfidencePresetAsync(),
                     noiseScale = await configManager.GetAprilTagNoiseScaleAsync(),
                     detectorBackend = (int)await configManager.GetAprilTagDetectorBackendAsync(),
+                    napaFitTagEdges = await configManager.GetNapaFitTagEdgesAsync(),
                 },
                 enableDebugLogging = await configManager.GetEnableDebugLoggingAsync(),
                 timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
@@ -855,6 +856,9 @@ namespace QuestNav.WebServer.Server
                             (TagDetectorBackend)atm.detectorBackend.Value
                         );
                     }
+
+                    if (atm.napaFitTagEdges.HasValue)
+                        await configManager.SetNapaFitTagEdgesAsync(atm.napaFitTagEdges.Value);
                 }
                 if (request.EnableAprilTagDetector.HasValue)
                 {
@@ -1994,6 +1998,8 @@ namespace QuestNav.WebServer.Server
                     atParts.Add($"noiseScale={a.noiseScale.Value:F2}");
                 if (a.detectorBackend.HasValue)
                     atParts.Add($"detectorBackend={a.detectorBackend.Value}");
+                if (a.napaFitTagEdges.HasValue)
+                    atParts.Add($"napaFitTagEdges={a.napaFitTagEdges.Value}");
                 parts.Add($"aprilTagDetectorMode={{{string.Join(",", atParts)}}}");
             }
             if (request.EnableDebugLogging.HasValue)

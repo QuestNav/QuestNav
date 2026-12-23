@@ -1,16 +1,16 @@
 # NAPA native libraries
 
 QuestNav's optional NAPA tag detector uses the prebuilt native library from the published
-**napa-vision==0.6.2** PyPI wheels, committed through Git LFS under `unity/Assets/Plugins/napa`.
+**napa-vision==1.1.0** PyPI wheels, committed through Git LFS under `unity/Assets/Plugins/napa`.
 The detector source is not vendored or built here. The C# P/Invoke wrapper in
 `unity/Assets/QuestNav/Native/Napa` calls the library directly; Python is not needed to build or
 run QuestNav.
 
 | File | Taken from | SHA-256 |
 | --- | --- | --- |
-| `Android/arm64-v8a/libnapa.so` | `napa_vision-0.6.2-py3-none-android_24_arm64_v8a.whl`: `napa_vision/_native/_napa_core.cpython-313-aarch64-linux-android.so` | `cb8e2280b6298d2ea37a6c8e9f68b36f1e6ba3fff968b522d76535d6363feea9` |
-| `Windows/x64/napa.dll` | `napa_vision-0.6.2-py3-none-win_amd64.whl`: `napa_vision/_native/_napa_core.cp311-win_amd64.pyd` | `6d772cb8a4488a96db9ba4fb948e960c5b696d45084f0165b0ccc991ee8df8e4` |
-| `Windows/x64/vcruntime140-052ad6a20d375957e82aa6a3c441ea54.dll` | `napa_vision-0.6.2-py3-none-win_amd64.whl`: `napa_vision.libs/vcruntime140-052ad6a20d375957e82aa6a3c441ea54.dll` | `052ad6a20d375957e82aa6a3c441ea548d89be0981516ca7eb306e063d5027f4` |
+| `Android/arm64-v8a/libnapa.so` | `napa_vision-1.1.0-py3-none-android_24_arm64_v8a.whl`: `napa_vision/_native/_napa_core.cpython-313-aarch64-linux-android.so` | `7f8522d682ef1a5920cdaccd0192b305aae03cd35c45a613836432cea5075dbc` |
+| `Windows/x64/napa.dll` | `napa_vision-1.1.0-py3-none-win_amd64.whl`: `napa_vision/_native/_napa_core.cp311-win_amd64.pyd` | `96e751c7a08bf678769e830f7c88e5b76d1af235857e8a02f51c4ffdcb88a4b2` |
+| `Windows/x64/vcruntime140-052ad6a20d375957e82aa6a3c441ea54.dll` | `napa_vision-1.1.0-py3-none-win_amd64.whl`: `napa_vision.libs/vcruntime140-052ad6a20d375957e82aa6a3c441ea54.dll` | `052ad6a20d375957e82aa6a3c441ea548d89be0981516ca7eb306e063d5027f4` |
 
 The Android library only links `libc`, `libm` and `libdl`. The Windows `.pyd` is a DLL with the same
 C exports, used by the Unity Editor, with the wheel's bundled VC runtime beside it.
@@ -18,13 +18,13 @@ C exports, used by the Unity Editor, with the wheel's bundled VC runtime beside 
 ## License
 
 NAPA is not MIT licensed. It is available under GPL-3.0-only, commercially, or, for QuestNav, under
-the NAPA QuestNav Integration License. The 0.6.2 wheel's `LICENSE`, `NOTICE` and
+the NAPA QuestNav Integration License. The 1.1.0 wheel's `LICENSE`, `NOTICE` and
 `THIRD_PARTY_NOTICES` and the integration license are committed as
 `unity/Assets/StreamingAssets/napa-*.txt` and ship in the app. Update them with the version.
 
 ## Conventions
 
-`napa_detect` returns corners in OpenCV order with pixel (0, 0)'s center at (0, 0). `NapaCore`
+`napa_detect_options` returns corners in OpenCV order with pixel (0, 0)'s center at (0, 0). `NapaCore`
 converts them to libapriltag's conventions, which PoseLib and `AprilTagFieldLayout.GetTagCorners`
 expect:
 
@@ -41,4 +41,4 @@ update its `.meta` file too. Compare `napa_core.h` between the two release tags 
 `NativeStructLayoutTests`. `NapaCore` checks `napa_params_size()`, and QuestNav falls back to
 libapriltag on a mismatch instead of passing a struct of the wrong size.
 
-Release: https://pypi.org/project/napa-vision/0.6.2/
+Release: https://pypi.org/project/napa-vision/1.1.0/

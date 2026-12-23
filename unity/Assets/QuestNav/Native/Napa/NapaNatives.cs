@@ -27,7 +27,7 @@ namespace QuestNav.Native.Napa
 
         /// <summary>
         /// Decode dark shapes touching others only at a corner (AprilGrid, checkerboards):
-        /// 0 off (the default), 1 always, 2 only on frames where a decoded tag touches them.
+        /// 0 off, 1 always, 2 only on frames where a decoded tag touches them.
         /// </summary>
         public int split_touching;
     }
@@ -53,6 +53,9 @@ namespace QuestNav.Native.Napa
     {
         private const string Library = "napa";
 
+        /// <summary>Refit each decoded tag's corners to all of its outer and inner edges.</summary>
+        public const uint NAPA_OPTION_FIT_TAG_EDGES = 8;
+
         /// <summary>
         /// Size in bytes of the <c>napa_params</c> layout the loaded library reads. It must equal
         /// <c>sizeof(NapaParamsNative)</c>.
@@ -69,10 +72,11 @@ namespace QuestNav.Native.Napa
         /// <summary>
         /// Detects tags in an 8-bit grayscale image. Returns the number of detections written
         /// (at most <paramref name="maxOut"/>), or a negative value on invalid input or
-        /// allocation failure. A detector handle is not thread-safe.
+        /// allocation failure. <paramref name="options"/> is 0 or NAPA_OPTION flags. A detector
+        /// handle is not thread-safe.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
-        public static extern int napa_detect(
+        public static extern int napa_detect_options(
             IntPtr detector,
             byte* image,
             int width,
@@ -80,7 +84,10 @@ namespace QuestNav.Native.Napa
             int stride,
             NapaParamsNative* parameters,
             NapaDetectionNative* output,
-            int maxOut
+            int maxOut,
+            int recoverShadows,
+            int shadowMinTagPx,
+            uint options
         );
     }
 }

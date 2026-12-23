@@ -27,7 +27,7 @@ namespace QuestNav.Native.Napa
 
         /// <summary>
         /// Decode dark shapes touching others only at a corner (AprilGrid, checkerboards):
-        /// 0 off (the default), 1 always, 2 only on frames where a decoded tag touches them.
+        /// 0 off, 1 always, 2 only on frames where a decoded tag touches them.
         /// </summary>
         public int split_touching;
     }

@@ -22,9 +22,9 @@ namespace QuestNav.Native.Napa
 
         private IntPtr handle;
 
-        // NapaDetector's defaults in napa-vision 0.6.2, except max_hamming: libapriltag corrects
-        // 2 bits here, and a false positive costs more than a missed tag. split_touching is off,
-        // as in napa_core.h
+        // NapaDetector's defaults in napa-vision 1.1.0, except max_hamming and split_touching.
+        // libapriltag corrects 2 bits here, and a false positive costs more than a missed tag.
+        // Splitting is meant for calibration boards, so it stays off
         private NapaParamsNative parameters = new NapaParamsNative
         {
             min_tag_px = 22,

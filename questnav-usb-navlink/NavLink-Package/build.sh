@@ -2,7 +2,7 @@
 set -euo pipefail
 
 PKG_NAME="NavLink-USB-Manager"
-PKG_VERSION="1.0.0"
+PKG_VERSION="1.1.0"
 PKG_ARCH="aarch64"
 IPK_FILE="${PKG_NAME}_${PKG_VERSION}_${PKG_ARCH}.ipk"
 

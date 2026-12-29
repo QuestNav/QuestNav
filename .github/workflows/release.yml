@@ -127,11 +127,14 @@ jobs:
           overwrite: true
           retention-days: 7
 
-  publish-docs:
+  build-docs:
     if: |
       !cancelled() &&
       !contains(needs.*.result, 'failure') &&
-      (needs.determine-publishable-changes.outputs.docs-changed == 'true' ||
+      ((needs.determine-publishable-changes.outputs.docs-changed == 'true' ||
+      needs.determine-publishable-changes.outputs.csharp-changed == 'true' ||
+      needs.determine-publishable-changes.outputs.java-changed == 'true' ||
+      needs.determine-publishable-changes.outputs.web-ui-changed == 'true') ||
       inputs.force-release)
     needs: [build-proto-java, build-proto-csharp, build-web-ui, determine-publishable-changes]
     uses: ./.github/workflows/reusable-publish-docs.yml
@@ -141,6 +144,28 @@ jobs:
       id-token: write
     with:
       version: ${{ inputs.version }}
+      # A run with only docs changes doesn't release anything, so it just updates the development docs.
+      add-version: ${{ (needs.determine-publishable-changes.outputs.csharp-changed == 'true' ||
+        needs.determine-publishable-changes.outputs.java-changed == 'true' ||
+        needs.determine-publishable-changes.outputs.web-ui-changed == 'true') ||
+        inputs.force-release }}
+      deploy: false
+
+  # Waits for the signed app and the library, because this makes the new version the site's default.
+  publish-docs:
+    if: |
+      !cancelled() &&
+      !contains(needs.*.result, 'failure') &&
+      !contains(needs.*.result, 'cancelled') &&
+      needs.build-docs.result == 'success'
+    needs: [build-docs, build-apk, sign-apk, publish-java]
+    uses: ./.github/workflows/reusable-deploy-docs.yml
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    with:
+      version: ${{ needs.build-docs.outputs.version }}
   
   publish-java:
     if: |
@@ -148,7 +173,7 @@ jobs:
       needs.determine-publishable-changes.outputs.csharp-changed == 'true' ||
       needs.determine-publishable-changes.outputs.web-ui-changed == 'true') ||
       inputs.force-release
-    needs: [build-proto-java, determine-publishable-changes]
+    needs: [build-proto-java, build-docs, determine-publishable-changes]
     uses: ./.github/workflows/reusable-publish-java.yml
     with:
       version: ${{ inputs.version }}
@@ -171,7 +196,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-    needs: [sign-apk, publish-docs, publish-java, determine-publishable-changes]
+    needs: [sign-apk, build-docs, publish-docs, publish-java, determine-publishable-changes]
     steps:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

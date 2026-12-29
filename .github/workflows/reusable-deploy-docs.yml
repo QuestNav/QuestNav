@@ -1,0 +1,58 @@
+name: Deploy Docs
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: 'Version in the names of the docs artifacts'
+        required: true
+        type: string
+concurrency:
+  group: deploy-docs
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    steps:
+      - name: Restore Docs Artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: 'questnav-docs-${{ inputs.version }}'
+          path: docs
+
+      - name: Restore DocFX Artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: 'questnav-docfx-${{ inputs.version }}'
+          path: docs/static/api/csharp
+
+      - name: Restore Javadoc Artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: 'questnav-javadocs-${{ inputs.version }}'
+          path: docs/static/api/java
+
+      - name: Restore Proto Docs Artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: 'questnav-proto-docs-${{ inputs.version }}'
+          path: docs/static/api/proto
+      
+      # deploy-pages fails if a re-run uploads a second artifact with the same name.
+      - name: Upload Combined Docs Artifact
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
+        with:
+          name: 'questnav-combined-docs-${{ inputs.version }}-${{ github.run_attempt }}'
+          path: docs/
+
+      - name: Publish to GitHub Pages
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
+        id: deployment
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          artifact_name: 'questnav-combined-docs-${{ inputs.version }}-${{ github.run_attempt }}'

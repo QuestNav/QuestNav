@@ -7,10 +7,18 @@ on:
         description: 'Version string to use (optional, auto-generated if not provided)'
         required: false
         type: string
+      add-version:
+        description: 'Add this version to the docs and make it the default'
+        required: false
+        type: boolean
+        default: false
     outputs:
       artifact-id:
         description: 'The artifact ID for the built docs'
         value: ${{ jobs.build-docs.outputs.artifact-id }}
+      version:
+        description: 'Version in the artifact name'
+        value: ${{ jobs.build-docs.outputs.version }}
 
 jobs:
   build-docs:
@@ -18,6 +26,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       artifact-id: ${{ steps.upload-docs.outputs.artifact-id }}
+      version: ${{ steps.version-info.outputs.version }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -46,7 +55,12 @@ jobs:
       - name: Install dependencies
         working-directory: ./docs
         run: npm ci
-        
+
+      - name: Add release versions
+        env:
+          RELEASE_VERSION: ${{ inputs.add-version && steps.version-info.outputs.version || '' }}
+        run: bash .github/scripts/version-docs.sh "$RELEASE_VERSION" "$GITHUB_SHA"
+
       - name: Build website
         working-directory: ./docs
         run: npm run build

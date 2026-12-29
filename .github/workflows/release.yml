@@ -173,7 +173,7 @@ jobs:
       needs.determine-publishable-changes.outputs.csharp-changed == 'true' ||
       needs.determine-publishable-changes.outputs.web-ui-changed == 'true') ||
       inputs.force-release
-    needs: [build-proto-java, determine-publishable-changes]
+    needs: [build-proto-java, build-docs, determine-publishable-changes]
     uses: ./.github/workflows/reusable-publish-java.yml
     with:
       version: ${{ inputs.version }}

@@ -43,10 +43,11 @@ jobs:
           name: 'questnav-proto-docs-${{ inputs.version }}'
           path: docs/static/api/proto
       
+      # deploy-pages fails if a re-run uploads a second artifact with the same name.
       - name: Upload Combined Docs Artifact
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
         with:
-          name: 'questnav-combined-docs-${{ inputs.version }}'
+          name: 'questnav-combined-docs-${{ inputs.version }}-${{ github.run_attempt }}'
           path: docs/
 
       - name: Publish to GitHub Pages
@@ -54,4 +55,4 @@ jobs:
         id: deployment
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-          artifact_name: 'questnav-combined-docs-${{ inputs.version }}'
+          artifact_name: 'questnav-combined-docs-${{ inputs.version }}-${{ github.run_attempt }}'

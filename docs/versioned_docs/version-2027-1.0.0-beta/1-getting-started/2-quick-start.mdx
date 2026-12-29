@@ -61,7 +61,9 @@ See [Headset Setup](./device-setup) for the full procedure.
 Visit [setup.questnav.gg](https://setup.questnav.gg/) and connect your Quest via USB. The setup page automatically applies all required settings (Wi-Fi, Bluetooth, Guardian, power options, etc.) and installs both the QuestNav app and the [QuestNav KeepAwake](https://github.com/QuestNav/QuestNavKeepAwake) companion app, which prevents the headset from sleeping during operation.
 
 :::warning Upgrading from a version before `2027-1.0.0-beta`
-Newer versions are signed with a new permanent key, so Android can't install them over the old app. Uninstall the old QuestNav app first. This erases its settings, so note them down or download the configuration database from the web interface before you uninstall.
+Newer versions are signed with a new permanent key, so Android can't install them over the old app. Uninstall the old QuestNav app first. This erases its settings and custom field layouts.
+
+To keep your settings, click **Download Database** in the **Settings** tab of the web interface before you uninstall, and save the JSON files of any custom field layouts. After installing the new app, add the layouts again, then use **Upload Database** and restart the app.
 :::
 
 ### 4. Set your team number

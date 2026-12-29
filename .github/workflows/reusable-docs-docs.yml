@@ -46,7 +46,13 @@ jobs:
       - name: Install dependencies
         working-directory: ./docs
         run: npm ci
-        
+
+      - name: Add release versions
+        env:
+          # Only a release adds its own version. Development builds have the type dev.
+          RELEASE_VERSION: ${{ steps.version-info.outputs.version-type != 'dev' && steps.version-info.outputs.version || '' }}
+        run: bash .github/scripts/version-docs.sh "$RELEASE_VERSION"
+
       - name: Build website
         working-directory: ./docs
         run: npm run build

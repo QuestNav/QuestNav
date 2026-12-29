@@ -80,6 +80,8 @@ const config: Config = {
           sidebarPath: './sidebars.ts',
           editUrl:
             'https://github.com/QuestNav/QuestNav/tree/main/docs/',
+          // CI adds the release versions, so their files aren't in the repository
+          editCurrentVersion: true,
           versions: {
             current: {label: 'Development'},
           },

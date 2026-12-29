@@ -5,7 +5,7 @@ The [questnav.gg](https://questnav.gg) site, built with [Docusaurus](https://doc
 ## Layout
 
 - `docs/`: the current ("Development") docs, served under `/docs/next/`
-- `versioned_docs/`, `versioned_sidebars/`, `versions.json`: docs frozen at each release; the first entry in `versions.json` is served under `/docs/`
+- `versioned_docs/`, `versioned_sidebars/`, `versions.json`: docs frozen at each release; the first entry in `versions.json` is served under `/docs/`. CI adds the 2027 and later releases when it builds the site
 - `src/`: the landing page and React components used by the docs
 - `plugins/`: build-time loaders (awards CSV, GitHub release download counts)
 
@@ -24,6 +24,14 @@ npm run build      # fails on broken links
 
 The generated Protocol Buffer, Java and C# API docs are not part of this build. CI adds them under
 `/static/api/` when it publishes the site, so link to them as `pathname:///static/api/...`.
+
+## Release versions
+
+Every docs build in CI runs `.github/scripts/version-docs.sh`, which adds a version for each release from the docs at its
+git tag. The release workflow also adds the version it is releasing, so there is nothing to do by hand.
+
+To correct the docs of a released version, run the script, edit `versioned_docs/version-<version>/`, and commit that
+folder with its file in `versioned_sidebars/` and its line in `versions.json`. CI keeps committed versions as they are.
 
 ## Publishing
 

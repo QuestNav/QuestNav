@@ -335,6 +335,7 @@ namespace QuestNav.WebServer
 
 #if UNITY_ANDROID && !UNITY_EDITOR
             await ExtractAndroidUIFilesAsync(staticPath);
+            await ExtractAndroidFieldLayoutsAsync();
 #else
             EnsureStaticFilesExist(staticPath);
             await Task.CompletedTask;
@@ -387,6 +388,23 @@ namespace QuestNav.WebServer
             await FileManager.ExtractAndroidFileAsync("logo-dark.svg", "ui", targetPath);
 
             QueuedLogger.Log("UI extraction complete");
+        }
+
+        /// <summary>
+        /// Extracts the bundled field layouts so the layout list can count their tags. Request
+        /// handlers can't do it themselves: UnityWebRequest only works on the main thread.
+        /// </summary>
+        private static async Task ExtractAndroidFieldLayoutsAsync()
+        {
+            string targetPath = FileManager.GetStaticFilesPath("apriltag/fieldlayouts");
+            foreach (var fileName in QuestNavConstants.AprilTag.BUNDLED_FIELD_LAYOUTS)
+            {
+                await FileManager.ExtractAndroidFileAsync(
+                    fileName,
+                    "apriltag/fieldlayouts",
+                    targetPath
+                );
+            }
         }
 #endif
 

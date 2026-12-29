@@ -97,6 +97,8 @@ The QuestNav app is the same for every robot, but QuestNavLib comes in a 2026 an
 <VendorDepCodeBlock />
 
 **2027 robot (SystemCore, WPILib 2027):** use the `questnavlib.json` from a 2027 release; see [SystemCore and WPILib 2027](./14-systemcore-2027.md).
+Also select a **center origin** field layout in the app, because WPILib 2027 moved the field origin; see
+[Field Origin](./14-systemcore-2027.md#field-origin).
 
 See [Robot Code Setup](./8-robot-code.mdx) for command-line and manual installation methods.
 
@@ -217,6 +219,7 @@ Print this checklist and verify each item before every match.
 - [ ] Spare Ethernet cable and adapter are packed
 - [ ] QuestNav app is the latest version
 - [ ] Robot code uses the QuestNavLib line for your WPILib year (2026 or 2027) and no version warning you don't expect
+- [ ] The field layout matches the field and your WPILib year (a `center origin` layout for WPILib 2027)
 
 ### Pre-Match (in the Pits)
 - [ ] QuestNav app is running on the headset

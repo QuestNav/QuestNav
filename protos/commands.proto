@@ -72,14 +72,14 @@ enum QuestNavCommandType {
  * 
  * Coordinate System:
  * - Uses WPILib field-relative coordinate system
- * - X-axis: Forward (towards opposing alliance)
+ * - X-axis: Along the field length (towards the red alliance wall, or the blue one for WPILib 2027)
  * - Y-axis: Left (when facing forward)
  * - Z-axis: Up
  * - Yaw (Z): Counter-clockwise (right-handed) rotation around the Z axis
  * - Pitch (Y): Counter-clockwise (right-handed) rotation around Y axis
  * - Roll (X): Counter-clockwise (right-handed) rotation around the X axis
  * - Rotation: Counter-clockwise positive (right-hand coordinate system)
- * - Origin: Typically at one corner of the field (see field layout documentation)
+ * - Origin: That of the selected field layout: the blue alliance corner, or the field center for WPILib 2027
  */
 message ProtobufQuestNavPoseResetPayload {
   /*

@@ -212,10 +212,12 @@ namespace QuestNav.Commands.Commands
                 return false;
 
             const double margin = QuestNavConstants.Field.BOUNDS_MARGIN_METERS;
-            return x < -margin
-                || x > field.Length + margin
-                || y < -margin
-                || y > field.Width + margin;
+            double minX = field.IsCenterOrigin ? -field.Length / 2 : 0;
+            double minY = field.IsCenterOrigin ? -field.Width / 2 : 0;
+            return x < minX - margin
+                || x > minX + field.Length + margin
+                || y < minY - margin
+                || y > minY + field.Width + margin;
         }
 
         /// <summary>

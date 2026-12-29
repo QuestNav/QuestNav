@@ -16,7 +16,7 @@
          "Manage Custom..." button opens a modal where the user can paste / edit /
          rename / delete their own JSONs. -->
     <ConfigField v-if="configStore.config?.enableAprilTagDetector" title="Field Layout"
-                 description="AprilTag positions on the field. Restart QuestNav after changing."
+                 description="AprilTag positions on the field. Pick a center origin layout for WPILib 2027 robots, or a normal one for WPILib 2026. Restart QuestNav after changing."
                  control-class="input-control">
       <template #badge>
         <span v-if="fieldLayoutDirty" class="dirty-badge">●</span>

@@ -39,6 +39,28 @@ uses whichever answers:
   [Testing & Simulation](./7-simulation.md) for setting and clearing it.
 - **Check the connection.** The **Status** tab of the web interface shows which address it connected to.
 
+## Field Origin
+
+WPILib 2027 moved the field origin from the blue alliance corner to the **center of the field**, with +X pointing toward
+the **blue** alliance wall. QuestNav reports poses in the coordinates of its selected field layout, and the default
+layout uses the 2026 origin. For a 2027 robot:
+
+1. Open the **AprilTag** tab of the web interface.
+2. Set **Field Layout** to the `center origin` version of your field, such as **2026 rebuilt welded center origin**, and
+   click **Apply**.
+3. Restart the app.
+
+Without this, AprilTag alignment reports the robot in the wrong place and turned by 180 degrees. If the
+headset moves between a 2026 and a 2027 robot, change the layout each time. See
+[Choosing a Layout](../4-apriltag-tracking/5-field-layout-and-native-interop.md#choosing-a-layout).
+
+**Convert the field poses in your robot code too**, such as autonomous start poses, `setPose()` values and field-bounds
+checks. WPILib does not convert them for you. With the field length and width in meters:
+
+- new X = length / 2 − old X
+- new Y = width / 2 − old Y
+- new heading = old heading + 180°
+
 ## Which QuestNavLib to Use
 
 | | 2026 robot | 2027 robot |
@@ -46,6 +68,7 @@ uses whichever answers:
 | Robot controller | roboRIO | SystemCore |
 | WPILib | 2026, Java 17 | 2027, Java 25 |
 | WPILib packages | `edu.wpi.first.*` | `org.wpilib.*` |
+| Field layout in the app | `2026-rebuilt-welded.json` | `2026-rebuilt-welded-center-origin.json` |
 | QuestNavLib releases | `2026-*` (newest: `2026-3.0.0-beta`) | 2027 releases |
 | Vendordep version key | `"frcYear": "2026"` | `"wpilibVersion": "2027.1-1"` |
 | Alignment state, reset epoch, protocol version API | No | Yes |
@@ -70,8 +93,8 @@ your project's `vendordeps` folder, or install its `jsonUrl` with **WPILib: Mana
   the library yourself; see [Until a 2027 release is published](#until-a-2027-release-is-published).
 - **Matching the WPILib release.** The library is built against WPILib `2027.1-1.0-beta`. Its vendordep has
   `"wpilibVersion": "2027.1-1"`, so it loads with any `2027.1-1.x` release of WPILib, but not with the 2027 alphas.
-- **Imports.** Code is the same as on a 2026 robot apart from the WPILib imports; see
-  [2026 and 2027 imports](./8-robot-code.mdx#2026-and-2027-imports).
+- **Code changes.** The QuestNavLib calls are the same as on a 2026 robot. What changes is the WPILib imports (see
+  [2026 and 2027 imports](./8-robot-code.mdx#2026-and-2027-imports)) and the [field origin](#field-origin).
 
 #### Until a 2027 release is published
 

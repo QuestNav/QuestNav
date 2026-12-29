@@ -16,6 +16,9 @@ on:
       artifact-id:
         description: 'The artifact ID for the built docs'
         value: ${{ jobs.build-docs.outputs.artifact-id }}
+      version:
+        description: 'Version in the artifact name'
+        value: ${{ jobs.build-docs.outputs.version }}
 
 jobs:
   build-docs:
@@ -23,6 +26,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       artifact-id: ${{ steps.upload-docs.outputs.artifact-id }}
+      version: ${{ steps.version-info.outputs.version }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

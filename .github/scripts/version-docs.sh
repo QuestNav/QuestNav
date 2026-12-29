@@ -18,7 +18,7 @@ trap 'rm -rf docs sidebars.ts && cp -r "$current/docs" "$current/sidebars.ts" . 
 # Adds the version if it is missing, and puts it first in versions.json.
 add_version() {
   local version=$1 commit=$2
-  if [[ $version == *-dev ]]; then return; fi
+  if [[ $version != 20* || $version == *-dev ]]; then return; fi
   if [[ ! -d versioned_docs/version-$version ]]; then
     rm -rf docs sidebars.ts
     git archive "$commit" docs sidebars.ts | tar -x

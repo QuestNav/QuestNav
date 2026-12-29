@@ -32,7 +32,7 @@ git tag. The release workflow also adds the version it is releasing, so there is
 becomes the site's default.
 
 To correct the docs of a released version, run the script, edit `versioned_docs/version-<version>/`, and commit that
-folder with its file in `versioned_sidebars/` and its line in `versions.json`. CI keeps committed versions as they are.
+folder, its file in `versioned_sidebars/` and only its own line in `versions.json`. CI keeps committed versions as they are.
 
 ## Publishing
 

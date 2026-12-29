@@ -78,10 +78,11 @@ const config: Config = {
       {
         docs: {
           sidebarPath: './sidebars.ts',
-          editUrl:
-            'https://github.com/QuestNav/QuestNav/tree/main/docs/',
-          // CI adds the release versions, so their files aren't in the repository
-          editCurrentVersion: true,
+          // CI adds the versions after 2026, so their files aren't in the repository
+          editUrl: ({version, versionDocsDirPath, docPath}) =>
+            `https://github.com/QuestNav/QuestNav/tree/main/docs/${
+              version.startsWith('2026-') ? versionDocsDirPath : 'docs'
+            }/${docPath}`,
           versions: {
             current: {label: 'Development'},
           },

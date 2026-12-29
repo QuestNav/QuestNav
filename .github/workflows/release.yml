@@ -127,12 +127,15 @@ jobs:
           overwrite: true
           retention-days: 7
 
-  # Waits for the approvals, because this makes the new version the site's default.
+  # Waits for the signed app and the library, because a release makes its docs the site's default.
+  # Without a release, this only updates the development docs.
   publish-docs:
     if: |
       !cancelled() &&
       !contains(needs.*.result, 'failure') &&
+      !contains(needs.*.result, 'cancelled') &&
       (needs.determine-publishable-changes.outputs.docs-changed == 'true' ||
+      needs.sign-apk.result == 'success' ||
       inputs.force-release)
     needs: [build-proto-java, build-proto-csharp, build-web-ui, build-apk, sign-apk, publish-java, determine-publishable-changes]
     uses: ./.github/workflows/reusable-publish-docs.yml
@@ -142,6 +145,7 @@ jobs:
       id-token: write
     with:
       version: ${{ inputs.version }}
+      add-version: ${{ needs.sign-apk.result == 'success' }}
   
   publish-java:
     if: |

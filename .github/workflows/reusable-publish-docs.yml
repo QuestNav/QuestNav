@@ -7,6 +7,11 @@ on:
         description: 'Version string to use (optional, auto-generated if not provided)'
         required: false
         type: string
+      add-version:
+        description: 'Add this version to the docs and make it the default'
+        required: false
+        type: boolean
+        default: false
 concurrency:
   group: deploy-docs
   cancel-in-progress: true
@@ -16,6 +21,7 @@ jobs:
     uses: ./.github/workflows/reusable-docs-docs.yml
     with:
       version: ${{ inputs.version }}
+      add-version: ${{ inputs.add-version }}
   build-docfx:
     uses: ./.github/workflows/reusable-docs-docfx.yml
     with:

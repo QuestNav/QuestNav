@@ -209,6 +209,12 @@ namespace QuestNav.Config
             /// <see cref="TagDetectorBackend"/> value. Defaults to libapriltag.
             /// </summary>
             public int AprilTagDetectorBackend { get; set; } = (int)TagDetectorBackend.APRILTAG;
+
+            /// <summary>
+            /// Whether NAPA refits each tag's corners to all of its outer and inner edges.
+            /// Experimental. libapriltag ignores it.
+            /// </summary>
+            public bool NapaFitTagEdges { get; set; } = false;
         }
 
         public class Logging

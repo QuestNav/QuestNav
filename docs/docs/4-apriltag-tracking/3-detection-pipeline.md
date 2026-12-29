@@ -58,8 +58,14 @@ For libapriltag the output is a native `image_u8_t` buffer. A static cache is re
 The detector is an `ITagDetector`, chosen by the **Tag Detector** setting: `LibAprilTagDetector` (the default) or
 `NapaTagDetector`. NAPA's corners are converted to libapriltag's corner order and pixel convention, so everything
 after this step is the same for both. If NAPA's native library can't be loaded, libapriltag runs instead, and the web
-UI shows a warning. If NAPA fails on a frame, the error is logged and that frame is skipped. The rest of this section
-describes libapriltag.
+UI shows a warning. If NAPA fails on a frame, the error is logged and that frame is skipped.
+
+With NAPA selected, **Fit Tag Edges** refits each tag's corners to all of its outer and inner edges. It is experimental
+and off by default. It can help with blurred or overexposed tags, but detection takes longer the more tags are in view.
+It needs an image without lens distortion, and
+[Meta's passthrough images are already undistorted](https://github.com/oculus-samples/Unity-PassthroughCameraApiSamples/issues/24).
+
+The rest of this section describes libapriltag.
 
 The grayscale image is passed to the native libapriltag library via `AprilTagDetector.Detect()`. The detector:
 

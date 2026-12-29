@@ -27,6 +27,7 @@ namespace QuestNav.Tests
         public event Action<int> OnAprilTagConfidencePresetChanged;
         public event Action<double> OnAprilTagNoiseScaleChanged;
         public event Action<TagDetectorBackend> OnAprilTagDetectorBackendChanged;
+        public event Action<bool> OnNapaFitTagEdgesChanged;
         public event Action<bool> OnEnableDebugLoggingChanged;
 #pragma warning restore CS0067
 
@@ -67,6 +68,8 @@ namespace QuestNav.Tests
         public Task<TagDetectorBackend> GetAprilTagDetectorBackendAsync() =>
             throw new NotSupportedException();
 
+        public Task<bool> GetNapaFitTagEdgesAsync() => throw new NotSupportedException();
+
         public Task<bool> GetEnableDebugLoggingAsync() => throw new NotSupportedException();
 
         public Task SetTeamNumberAsync(int teamNumber) => throw new NotSupportedException();
@@ -104,6 +107,8 @@ namespace QuestNav.Tests
 
         public Task SetAprilTagDetectorBackendAsync(TagDetectorBackend backend) =>
             throw new NotSupportedException();
+
+        public Task SetNapaFitTagEdgesAsync(bool fitTagEdges) => throw new NotSupportedException();
 
         public Task SetEnableDebugLoggingAsync(bool enableDebugLogging) =>
             throw new NotSupportedException();

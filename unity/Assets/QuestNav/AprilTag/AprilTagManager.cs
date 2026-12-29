@@ -42,6 +42,9 @@ namespace QuestNav.QuestNav.AprilTag
         /// <summary>The backend the user chose; the running detector may have fallen back.</summary>
         private TagDetectorBackend requestedBackend = TagDetectorBackend.APRILTAG;
 
+        /// <summary>NAPA's tag edge fit setting, kept for the next NAPA detector created.</summary>
+        private bool napaFitTagEdges;
+
         /// <summary>
         /// The backend actually detecting, or null while the detector is off. Differs from the
         /// chosen backend when NAPA couldn't load. Main thread only.
@@ -120,6 +123,7 @@ namespace QuestNav.QuestNav.AprilTag
             configManager.OnAprilTagConfidencePresetChanged += OnAprilTagConfidencePresetChanged;
             configManager.OnAprilTagNoiseScaleChanged += OnAprilTagNoiseScaleChanged;
             configManager.OnAprilTagDetectorBackendChanged += OnAprilTagDetectorBackendChanged;
+            configManager.OnNapaFitTagEdgesChanged += OnNapaFitTagEdgesChanged;
 
             // The camera restarts on a resolution change, so recompute the image-space
             // intrinsics and lens offset from the new session before the next solve.
@@ -196,17 +200,28 @@ namespace QuestNav.QuestNav.AprilTag
         }
 
         /// <summary>
+        /// Called when the user turns NAPA's tag edge fit on or off. Takes effect on the next
+        /// frame if NAPA is running.
+        /// </summary>
+        private void OnNapaFitTagEdgesChanged(bool fitTagEdges)
+        {
+            napaFitTagEdges = fitTagEdges;
+            if (tagDetector is NapaTagDetector napa)
+                napa.FitTagEdges = fitTagEdges;
+        }
+
+        /// <summary>
         /// Creates the requested backend. If NAPA can't be created for any reason (a build
         /// without libnapa, or a mismatched version), falls back to libapriltag so localization
         /// keeps working.
         /// </summary>
-        private static ITagDetector CreateDetector(TagDetectorBackend backend)
+        private ITagDetector CreateDetector(TagDetectorBackend backend)
         {
             if (backend == TagDetectorBackend.NAPA)
             {
                 try
                 {
-                    var napa = new NapaTagDetector();
+                    var napa = new NapaTagDetector { FitTagEdges = napaFitTagEdges };
                     QueuedLogger.Log("Using the NAPA tag detector");
                     return napa;
                 }

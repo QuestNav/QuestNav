@@ -111,6 +111,11 @@ namespace QuestNav.Config
         /// Raised when the tag detector backend changes.
         /// </summary>
         public event Action<TagDetectorBackend> OnAprilTagDetectorBackendChanged;
+
+        /// <summary>
+        /// Raised when NAPA's tag edge fit is turned on or off.
+        /// </summary>
+        public event Action<bool> OnNapaFitTagEdgesChanged;
         #endregion
 
         #region Logging
@@ -222,6 +227,11 @@ namespace QuestNav.Config
         /// Gets the tag detector backend.
         /// </summary>
         public Task<TagDetectorBackend> GetAprilTagDetectorBackendAsync();
+
+        /// <summary>
+        /// Gets whether NAPA refits tag corners to all of their edges.
+        /// </summary>
+        public Task<bool> GetNapaFitTagEdgesAsync();
         #endregion
 
         #region Logging
@@ -313,6 +323,12 @@ namespace QuestNav.Config
         /// on the main thread.
         /// </summary>
         public Task SetAprilTagDetectorBackendAsync(TagDetectorBackend backend);
+
+        /// <summary>
+        /// Sets whether NAPA refits tag corners to all of their edges. Fires
+        /// <see cref="OnNapaFitTagEdgesChanged"/> on the main thread.
+        /// </summary>
+        public Task SetNapaFitTagEdgesAsync(bool fitTagEdges);
         #endregion
         #region Logging
         /// <summary>
@@ -579,8 +595,9 @@ namespace QuestNav.Config
             // chosen values from the very first observation.
             RaiseEvent(OnAprilTagConfidencePresetChanged, await GetAprilTagConfidencePresetAsync());
             RaiseEvent(OnAprilTagNoiseScaleChanged, await GetAprilTagNoiseScaleAsync());
-            // Before Enable, so the first detector created is the chosen backend
+            // Before Enable, so the first detector created is the chosen backend with its settings
             RaiseEvent(OnAprilTagDetectorBackendChanged, await GetAprilTagDetectorBackendAsync());
+            RaiseEvent(OnNapaFitTagEdgesChanged, await GetNapaFitTagEdgesAsync());
             RaiseEvent(OnEnableAprilTagDetectorChanged, await GetEnableAprilTagDetectorAsync());
 
             RaiseEvent(OnEnableDebugLoggingChanged, await GetEnableDebugLoggingAsync());
@@ -628,6 +645,7 @@ namespace QuestNav.Config
             await SetAprilTagDetectorBackendAsync(
                 (TagDetectorBackend)aprilTagDefaults.AprilTagDetectorBackend
             );
+            await SetNapaFitTagEdgesAsync(aprilTagDefaults.NapaFitTagEdges);
 
             await SetEnableDebugLoggingAsync(loggingDefaults.EnableDebugLogging);
 
@@ -692,6 +710,9 @@ namespace QuestNav.Config
 
         /// <inheritdoc/>
         public event Action<TagDetectorBackend> OnAprilTagDetectorBackendChanged;
+
+        /// <inheritdoc/>
+        public event Action<bool> OnNapaFitTagEdgesChanged;
         #endregion
         #region Logging
         public event Action<bool> OnEnableDebugLoggingChanged;
@@ -823,6 +844,13 @@ namespace QuestNav.Config
             return Enum.IsDefined(typeof(TagDetectorBackend), config.AprilTagDetectorBackend)
                 ? (TagDetectorBackend)config.AprilTagDetectorBackend
                 : TagDetectorBackend.APRILTAG;
+        }
+
+        /// <inheritdoc/>
+        public async Task<bool> GetNapaFitTagEdgesAsync()
+        {
+            var config = await GetAprilTagConfigAsync();
+            return config.NapaFitTagEdges;
         }
         #endregion
 
@@ -1062,6 +1090,22 @@ namespace QuestNav.Config
 
             invokeOnMainThread(() => RaiseEvent(OnAprilTagDetectorBackendChanged, backend));
             QueuedLogger.Log($"Updated Key 'aprilTagDetectorBackend' to {backend}");
+        }
+
+        /// <inheritdoc/>
+        public async Task SetNapaFitTagEdgesAsync(bool fitTagEdges)
+        {
+            var config = await GetAprilTagConfigAsync();
+            if (config.NapaFitTagEdges == fitTagEdges)
+            {
+                QueuedLogger.Log($"Key 'napaFitTagEdges' already {fitTagEdges}; no-op write");
+                return;
+            }
+            config.NapaFitTagEdges = fitTagEdges;
+            await SaveAprilTagConfigAsync(config);
+
+            invokeOnMainThread(() => RaiseEvent(OnNapaFitTagEdgesChanged, fitTagEdges));
+            QueuedLogger.Log($"Updated Key 'napaFitTagEdges' to {fitTagEdges}");
         }
 
         /// <inheritdoc/>

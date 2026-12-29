@@ -74,6 +74,13 @@ namespace QuestNav.WebServer
         /// Nullable: a missing field means "leave alone".
         /// </summary>
         public int? detectorBackend;
+
+        /// <summary>
+        /// Whether NAPA refits tag corners to all of their edges. Experimental; libapriltag
+        /// ignores it. Takes effect on the next frame (no restart required).
+        /// Nullable: a missing field means "leave alone".
+        /// </summary>
+        public bool? napaFitTagEdges;
     }
 
     /// <summary>

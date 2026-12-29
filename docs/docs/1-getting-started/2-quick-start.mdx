@@ -6,13 +6,13 @@ import TabItem from '@theme/TabItem';
 import CodeBlock from '@theme/CodeBlock';
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 
-export const VendorDepUrl = () => {
+export const useVendorDepUrl = (year) => {
     const {siteConfig} = useDocusaurusContext();
-    return siteConfig.customFields.questnavLib2026JsonUrl;
+    return siteConfig.customFields[`questnavLib${year}JsonUrl`];
 };
 
-export const VendorDepCodeBlock = () => {
-    const url = VendorDepUrl();
+export const VendorDepCodeBlock = ({year}) => {
+    const url = useVendorDepUrl(year);
     return <CodeBlock>{url}</CodeBlock>;
 };
 
@@ -60,6 +60,10 @@ See [Headset Setup](./device-setup) for the full procedure.
 
 Visit [setup.questnav.gg](https://setup.questnav.gg/) and connect your Quest via USB. The setup page automatically applies all required settings (Wi-Fi, Bluetooth, Guardian, power options, etc.) and installs both the QuestNav app and the [QuestNav KeepAwake](https://github.com/QuestNav/QuestNavKeepAwake) companion app, which prevents the headset from sleeping during operation.
 
+:::warning Upgrading from a version before `2027-1.0.0-beta`
+Newer versions are signed with a new permanent key, so Android can't install them over the old app. Uninstall the old QuestNav app first. This erases its settings, so note them down or download the configuration database from the web interface before you uninstall.
+:::
+
 ### 4. Set your team number
 
 1. Launch QuestNav on the headset (Apps > Unknown Sources > QuestNav)
@@ -92,12 +96,17 @@ See [Wiring](./wiring) for cable selection, power details, and the trade-offs be
 
 The QuestNav app is the same for every robot, but QuestNavLib comes in a 2026 and a 2027 line, matching your WPILib year.
 
-**2026 robot (roboRIO, WPILib 2026):** in VS Code, press `Ctrl+Shift+P` (`Cmd+Shift+P` on macOS), select **WPILib: Manage Vendor Libraries > Install new libraries (online)**, and paste:
+In VS Code, press `Ctrl+Shift+P` (`Cmd+Shift+P` on macOS), select **WPILib: Manage Vendor Libraries > Install new libraries (online)**, and paste the URL for your robot.
 
-<VendorDepCodeBlock />
+**2026 robot (roboRIO, WPILib 2026):**
 
-**2027 robot (SystemCore, WPILib 2027):** use the `questnavlib.json` from a 2027 release; see [SystemCore and WPILib 2027](./14-systemcore-2027.md).
-Also select a **center origin** field layout in the app, because WPILib 2027 moved the field origin; see
+<VendorDepCodeBlock year={2026} />
+
+**2027 robot (SystemCore, WPILib 2027):**
+
+<VendorDepCodeBlock year={2027} />
+
+On a 2027 robot, also select a **center origin** field layout in the app, because WPILib 2027 moved the field origin; see
 [Field Origin](./14-systemcore-2027.md#field-origin).
 
 See [Robot Code Setup](./8-robot-code.mdx) for command-line and manual installation methods.

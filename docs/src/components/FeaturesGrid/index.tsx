@@ -382,7 +382,7 @@ const FeaturesGrid: React.FC<FeaturesGridProps> = ({
                     ))}
                 </div>
                 <div className={styles.featureNoteContainer}>
-                    <div className={styles.featureNote}>* AprilTag compatibility coming soon</div>
+                    <div className={styles.featureNote}>* AprilTag support needs QuestNav 2026-3.0.0-beta or newer</div>
                     <div className={styles.timestampPill}>
                         <div className={styles.liveIndicator}></div>
                         <span>Last updated: {buildTime}</span>

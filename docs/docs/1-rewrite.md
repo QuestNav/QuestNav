@@ -28,8 +28,8 @@ This page tracks planned and completed improvements to QuestNav.
 ## In Progress
 
 - **WPILib 2027 and SystemCore support**
-  - A 2027 QuestNavLib for SystemCore, used with the same headset app as 2026 robots. Not yet tested on SystemCore
-    hardware. See [SystemCore and WPILib 2027](./1-getting-started/14-systemcore-2027.md).
+  - A 2027 QuestNavLib for SystemCore, used with the same headset app as 2026 robots. The first beta is
+    `2027-1.0.0-beta`. Not yet tested on SystemCore hardware. See [SystemCore and WPILib 2027](./1-getting-started/14-systemcore-2027.md).
 
 ## Planned
 

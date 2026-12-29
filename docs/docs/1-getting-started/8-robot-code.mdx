@@ -7,18 +7,18 @@ import TabItem from '@theme/TabItem';
 import CodeBlock from '@theme/CodeBlock';
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 
-export const VendorDepUrl = () => {
+export const useVendorDepUrl = (year) => {
     const {siteConfig} = useDocusaurusContext();
-    return siteConfig.customFields.questnavLib2026JsonUrl;
+    return siteConfig.customFields[`questnavLib${year}JsonUrl`];
 };
 
-export const VendorDepCodeBlock = () => {
-    const url = VendorDepUrl();
+export const VendorDepCodeBlock = ({year}) => {
+    const url = useVendorDepUrl(year);
     return <CodeBlock>{url}</CodeBlock>;
 };
 
-export const GradlewCodeBlock = () => {
-    const url = VendorDepUrl();
+export const GradlewCodeBlock = ({year}) => {
+    const url = useVendorDepUrl(year);
     return (
         <CodeBlock>{`# Windows\n.\\gradlew vendordep --url=${url}\n\n# macOS / Linux\n./gradlew vendordep --url=${url}`}</CodeBlock>
     );
@@ -38,8 +38,8 @@ There is one QuestNav app for both seasons, but two lines of QuestNavLib, one pe
 
 | Robot | WPILib | QuestNavLib |
 |---|---|---|
-| 2026 (roboRIO) | 2026, Java 17, `edu.wpi.first.*` | The latest `2026-*` release (the URL below) |
-| 2027 (SystemCore) | 2027, Java 25, `org.wpilib.*` | A 2027 release's `questnavlib.json`; see [SystemCore and WPILib 2027](./14-systemcore-2027.md) |
+| 2026 (roboRIO) | 2026, Java 17, `edu.wpi.first.*` | The latest `2026-*` release |
+| 2027 (SystemCore) | 2027, Java 25, `org.wpilib.*` | The latest `2027-*` release; see [SystemCore and WPILib 2027](./14-systemcore-2027.md) |
 
 The code on this page is the same for both apart from the WPILib imports (see
 [2026 and 2027 imports](#2026-and-2027-imports)) and the [field origin](./14-systemcore-2027.md#field-origin). The [alignment state and reset epoch](#alignment-state-and-pose-jumps)
@@ -84,22 +84,33 @@ The QuestNav library is provided as a vendor dependency that you can add to your
         2. Press `Ctrl+Shift+P` (`Cmd+Shift+P` on macOS) to open the command palette
         3. Select **WPILib: Manage Vendor Libraries**
         4. Select **Install new libraries (online)**
-        5. Paste the following URL (the newest 2026 QuestNavLib) and press Enter:
+        5. Paste the URL for your robot and press Enter
 
-        <VendorDepCodeBlock />
+        2026 robot (roboRIO):
+
+        <VendorDepCodeBlock year={2026} />
+
+        2027 robot (SystemCore):
+
+        <VendorDepCodeBlock year={2027} />
 
         :::tip
         Each release on the [QuestNav GitHub releases page](https://github.com/QuestNav/QuestNav/releases) has its
-        `questnavlib.json` attached; its `jsonUrl` field is the URL to paste. For a 2027 robot use a 2027 release's
-        file (see [SystemCore and WPILib 2027](./14-systemcore-2027.md)).
+        `questnavlib.json` attached; its `jsonUrl` field is the URL to paste.
         :::
 
     </TabItem>
     <TabItem value="gradlew" label="Command Line">
 
-        Run the following from your robot project directory (2026 robots):
+        Run the following from your robot project directory.
 
-        <GradlewCodeBlock />
+        2026 robot (roboRIO):
+
+        <GradlewCodeBlock year={2026} />
+
+        2027 robot (SystemCore):
+
+        <GradlewCodeBlock year={2027} />
 
         This downloads the JSON file and places it in the `vendordeps` folder automatically.
 

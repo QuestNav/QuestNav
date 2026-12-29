@@ -99,10 +99,8 @@ QuestNav is distributed as an APK file. Use one of the methods below to install 
 4. Open a terminal where the APK is saved and run:
 
    ```
-   adb install QuestNav_vX.X.X.apk
+   adb install Android.apk
    ```
-
-   Replace `X.X.X` with the version number of the file you downloaded.
 
 ### Method 2: Meta Quest Developer Hub (MQDH)
 
@@ -135,7 +133,7 @@ After installation, launch QuestNav one of two ways:
 2. **Via ADB**:
 
    ```
-   adb shell am start -n gg.questnav.questnav/.MainActivity
+   adb shell am start -n gg.QuestNav.QuestNav/com.unity3d.player.UnityPlayerGameActivity
    ```
 
 :::note
@@ -167,5 +165,5 @@ Auto-start saves time during competition setup and ensures QuestNav is running a
 - **Quest goes into sleep mode unexpectedly**: Check for system updates that may have reset display-off settings.
 - **Developer Mode not appearing in the Meta Horizon app**: Verify your Meta account has been verified at [developers.meta.com/manage/verify](https://developers.meta.com/manage/verify/).
 - **ADB connection fails**: Try a different USB-C cable (charging-only cables won't work), restart the headset, or try a different USB port on your laptop.
-- **APK won't install**: Verify Developer Mode is enabled, the USB connection is good, and the cable supports data transfer.
+- **APK won't install**: Verify Developer Mode is enabled, the USB connection is good, and the cable supports data transfer. If a version before `2027-1.0.0-beta` is installed, uninstall it first; see [Quick Start](../1-getting-started/2-quick-start.mdx#3-configure-the-headset-and-install-questnav).
 - **App crashes on launch**: Check for adequate storage on the Quest, reinstall the app, or reboot the headset.

@@ -23,6 +23,11 @@ NT4_PORT = 5810             # NetworkTables 4 reverse tunnel target
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 MEDIA_DIR = os.path.join(SCRIPT_DIR, "media")
 ADB_HOME = "/home/systemcore" if os.path.isdir("/home/systemcore") else (os.environ.get("HOME") or "/home/systemcore")
+CONFIG_PATH = (
+    os.path.join(ADB_HOME, ".navlink_config.json")
+    if os.path.isdir(ADB_HOME)
+    else os.path.join(SCRIPT_DIR, "navlink_config.json")
+)
 ADB_ENV = {
     k: v for k, v in os.environ.items() if k != "ADB_SERVER_SOCKET"
 }
@@ -30,11 +35,40 @@ ADB_ENV["HOME"] = ADB_HOME
 
 HOST_RE = re.compile(r"^(?:[A-Za-z0-9.-]+|\[[0-9A-Fa-f:]+\])$")
 
+
+def load_bridge_config():
+    cfg = {
+        "zero_brightness_on_connect": False,
+    }
+    try:
+        with open(CONFIG_PATH, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            if isinstance(data, dict):
+                cfg["zero_brightness_on_connect"] = bool(data.get("zero_brightness_on_connect", False))
+    except Exception:
+        pass
+    return cfg
+
+
+def save_bridge_config(cfg):
+    try:
+        tmp_path = CONFIG_PATH + ".tmp"
+        with open(tmp_path, "w", encoding="utf-8") as f:
+            json.dump(cfg, f)
+        os.replace(tmp_path, CONFIG_PATH)
+    except OSError:
+        pass
+
+
+_initial_cfg = load_bridge_config()
+
 state_lock = threading.Lock()
 state = {
     "status": "disconnected",
     "serial": None,
     "battery": None,
+    "brightness": None,
+    "zero_brightness_on_connect": _initial_cfg["zero_brightness_on_connect"],
     "tunnels": [],
     "ui_ready": False,
     "ui_error": None,
@@ -44,6 +78,8 @@ state = {
 
 # Monotonic timestamp until which the passthrough watchdog pauses (e.g. during launch/restart).
 suppress_watchdog_until = 0.0
+last_ip_post_attempt = -999.0
+connect_presets_applied = False
 
 
 def load_asset(filename):
@@ -125,18 +161,90 @@ def setup_tunnels(serial, need_rev=True, need_fwd=True):
     return True, ""
 
 
+def set_quest_brightness(serial, percent):
+    """Sets Quest display brightness (0-100%, mapped to 0.00-1.00 via `cmd display set-brightness`)."""
+    pct = max(0, min(100, int(round(percent))))
+    val = f"{pct / 100.0:.2f}"
+    code, _, err = run_adb("-s", serial, "shell", "cmd", "display", "set-brightness", val, timeout=5)
+    if code != 0:
+        return False, err or f"adb exit {code}"
+    return True, ""
+
+
+def get_quest_brightness(serial):
+    """Reads Quest display brightness as 0-100% (or None on error), supporting 0..1 float and 0..255."""
+    code, out, _ = run_adb("-s", serial, "shell", "settings", "get", "system", "screen_brightness_float", timeout=3)
+    if code == 0 and out:
+        val_str = out.splitlines()[0].strip()
+        if val_str and val_str.lower() != "null":
+            try:
+                val = float(val_str)
+                if 0.0 <= val <= 1.0:
+                    return max(0, min(100, int(round(val * 100))))
+            except ValueError:
+                pass
+
+    code, out, _ = run_adb("-s", serial, "shell", "dumpsys", "display", timeout=3)
+    if code == 0 and out:
+        m = re.search(
+            r"(?:mCurrentScreenBrightnessSetting|currentBrightness|mScreenBrightness|screenBrightness)\s*=\s*([0-9]+(?:\.[0-9]+)?)",
+            out,
+        )
+        if m:
+            try:
+                val = float(m.group(1))
+                if val <= 1.0:
+                    return max(0, min(100, int(round(val * 100))))
+                return max(0, min(100, int(round(val * 100 / 255))))
+            except ValueError:
+                pass
+
+    code, out, _ = run_adb("-s", serial, "shell", "settings", "get", "system", "screen_brightness", timeout=3)
+    if code == 0 and out:
+        val_str = out.splitlines()[0].strip()
+        if val_str and val_str.lower() != "null":
+            try:
+                val = float(val_str)
+                if 0.0 <= val <= 1.0 and "." in val_str:
+                    return max(0, min(100, int(round(val * 100))))
+                return max(0, min(100, int(round(val * 100 / 255))))
+            except ValueError:
+                pass
+    return None
+
+
 def apply_device_settings(serial):
     """Applies Quest runtime settings (including volatile setprop lost across headset reboots)."""
-    # Other optional config steps (e.g., volume/brightness) can be added here if desired.
-    # Brightness is intentionally left alone since setup.questnav.gg configures it initially.
-    shell_cmd = (
-        "setprop debug.oculus.double_tap_passthrough 0; "
-        "settings put system screen_off_timeout 2147483647; "
-        f"pm grant {QUEST_PKG} horizonos.permission.HEADSET_CAMERA; "
-        "svc wifi disable; "
-        "svc bluetooth disable"
-    )
-    run_adb("-s", serial, "shell", shell_cmd, timeout=10)
+    cmds = [
+        "setprop debug.oculus.double_tap_passthrough 0",
+        "settings put system screen_off_timeout 2147483647",
+        f"pm grant {QUEST_PKG} horizonos.permission.HEADSET_CAMERA",
+        "svc wifi disable",
+        "svc bluetooth disable",
+    ]
+    run_adb("-s", serial, "shell", "; ".join(cmds), timeout=10)
+
+
+def apply_connect_display(serial):
+    """Applies on-connect brightness preset separately so slow svc calls cannot block it."""
+    global connect_presets_applied
+    with state_lock:
+        zero_brightness = state["zero_brightness_on_connect"]
+
+    if not zero_brightness:
+        connect_presets_applied = True
+        return True
+
+    ok, err = set_quest_brightness(serial, 0)
+    with state_lock:
+        if state["serial"] == serial:
+            if ok:
+                state["brightness"] = 0
+            else:
+                state["last_event"] = f"Retrying on-connect brightness (brightness: {err})"
+
+    connect_presets_applied = ok
+    return ok
 
 
 def quest_http_request(method, path, body_bytes=None, headers=None, timeout=1.5):
@@ -162,14 +270,18 @@ def probe_quest_ui(timeout=1.5):
     if status != 200:
         return False, None, err or f"HTTP {status}"
     try:
-        cfg = json.loads(data.decode("utf-8"))
+        # EmbedIO SendStringAsync with Encoding.UTF8 can emit a UTF-8 BOM; utf-8-sig handles both.
+        cfg = json.loads(data.decode("utf-8-sig"))
         return True, cfg if isinstance(cfg, dict) else None, ""
-    except Exception:
-        return True, None, ""
+    except Exception as exc:
+        return True, None, f"config JSON parse error: {exc}"
 
 
 def configure_quest(serial):
     """Prioritizes NT4/UI tunnel restoration, applies headset settings, and launches QuestNav if needed."""
+    global last_ip_post_attempt, connect_presets_applied
+    last_ip_post_attempt = -999.0
+    connect_presets_applied = False
     pause_watchdog(10.0)
     ok, err = setup_tunnels(serial, need_rev=True, need_fwd=True)
     if not ok:
@@ -177,6 +289,7 @@ def configure_quest(serial):
             status="disconnected",
             serial=None,
             battery=None,
+            brightness=None,
             tunnels=[],
             ui_ready=False,
             ui_error=None,
@@ -202,6 +315,7 @@ def configure_quest(serial):
         ip_configured=False,
         last_event=event,
     )
+    apply_connect_display(serial)
     refresh_telemetry(serial)
 
 
@@ -233,19 +347,35 @@ def refresh_telemetry(serial):
                 if need_fwd:
                     fwd_code, fwd_out, _ = run_adb("-s", serial, "forward", "--list", timeout=3)
 
+    brightness = get_quest_brightness(serial)
     tunnels = [line for line in (rev_out + "\n" + fwd_out).splitlines() if line.strip()]
 
     with state_lock:
         if state["status"] == "connected" and state["serial"] == serial:
             if battery is not None:
                 state["battery"] = battery
+            if brightness is not None:
+                state["brightness"] = brightness
             if rev_code == 0 and fwd_code == 0:
                 state["tunnels"] = tunnels
 
 
+def parse_api_error(status, data, fallback_err):
+    """Extracts the server's SimpleResponse message when available."""
+    if data:
+        try:
+            body = json.loads(data.decode("utf-8-sig"))
+            if isinstance(body, dict) and body.get("message"):
+                return f"HTTP {status}: {body['message']}"
+        except Exception:
+            pass
+    return fallback_err or f"HTTP {status}"
+
+
 def verify_and_configure_ip(serial):
     """Checks QuestNav /api/config over the ADB forward and ensures debugIpOverride == 127.0.0.1."""
-    is_up, cfg, err = probe_quest_ui(timeout=1.5)
+    global last_ip_post_attempt
+    is_up, cfg, err = probe_quest_ui(timeout=2.0)
     if not is_up:
         with state_lock:
             if state["serial"] == serial:
@@ -256,42 +386,69 @@ def verify_and_configure_ip(serial):
     with state_lock:
         if state["status"] != "connected" or state["serial"] != serial:
             return
+        state["ui_ready"] = True
+        state["ui_error"] = None
         already_configured = state["ip_configured"]
 
-    if not already_configured and isinstance(cfg, dict) and cfg.get("debugIpOverride") != "127.0.0.1":
-        payload = json.dumps({"debugIpOverride": "127.0.0.1"}).encode("utf-8")
-        post_status, _, post_err = quest_http_request(
-            "POST",
-            "/api/config",
-            body_bytes=payload,
-            headers={"Content-Type": "application/json"},
-            timeout=1.5,
-        )
-        if post_status == 200:
-            pause_watchdog(10.0)
-            quest_http_request("POST", "/api/restart", timeout=1.5)
+    if not isinstance(cfg, dict):
+        if err:
             with state_lock:
                 if state["serial"] == serial:
-                    state["ui_ready"] = False
-                    state["ui_error"] = "Restarting QuestNav to apply USB IP override..."
-                    state["ip_configured"] = True
-                    state["last_event"] = "Configured debugIpOverride -> 127.0.0.1 & restarted QuestNav"
-            return
-
-        # Do not lock the user out of the Web UI if POST /api/config failed.
-        with state_lock:
-            if state["serial"] == serial:
-                state["ip_configured"] = True
-                state["ui_ready"] = True
-                state["ui_error"] = None
-                state["last_event"] = f"QuestNav UI ready (debugIpOverride POST failed: {post_err or post_status})"
+                    state["last_event"] = f"QuestNav UI ready ({err})"
         return
 
+    current_override = (cfg.get("debugIpOverride") or "").strip()
+    if current_override == "127.0.0.1":
+        if not already_configured:
+            with state_lock:
+                if state["status"] == "connected" and state["serial"] == serial:
+                    state["ip_configured"] = True
+        return
+
+    if already_configured:
+        return
+
+    now = time.monotonic()
+    if (now - last_ip_post_attempt) < 5.0:
+        return
+    last_ip_post_attempt = now
+
+    # QuestNav 2027 1.0 requires Content-Type: application/json and no mismatched Origin header.
+    # SetDebugIpOverrideAsync updates NetworkTables live (no /api/restart needed).
+    payload = json.dumps({"debugIpOverride": "127.0.0.1"}).encode("utf-8")
+    post_status, post_data, post_err = quest_http_request(
+        "POST",
+        "/api/config",
+        body_bytes=payload,
+        headers={
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        },
+        timeout=5.0,
+    )
+
+    ok = False
+    if post_status == 200:
+        try:
+            resp_json = json.loads(post_data.decode("utf-8-sig")) if post_data else {}
+            ok = resp_json.get("success", True) is True
+        except Exception:
+            ok = True
+
+    if ok:
+        # Confirm the override actually persisted (invalid values return 200 but are ignored).
+        _, verify_cfg, _ = probe_quest_ui(timeout=2.0)
+        if isinstance(verify_cfg, dict) and (verify_cfg.get("debugIpOverride") or "").strip() == "127.0.0.1":
+            with state_lock:
+                if state["status"] == "connected" and state["serial"] == serial:
+                    state["ip_configured"] = True
+                    state["last_event"] = "Configured debugIpOverride -> 127.0.0.1"
+            return
+
+    detail = parse_api_error(post_status, post_data, post_err)
     with state_lock:
-        if state["status"] == "connected" and state["serial"] == serial:
-            state["ip_configured"] = True
-            state["ui_ready"] = True
-            state["ui_error"] = None
+        if state["serial"] == serial:
+            state["last_event"] = f"Retrying debugIpOverride setup ({detail})"
 
 
 def handle_device_lines(lines):
@@ -318,6 +475,7 @@ def handle_device_lines(lines):
                 status="configuring",
                 serial=connected,
                 battery=None,
+                brightness=None,
                 tunnels=[],
                 ui_ready=False,
                 ui_error=None,
@@ -331,6 +489,7 @@ def handle_device_lines(lines):
                 status="unauthorized",
                 serial=unauthorized,
                 battery=None,
+                brightness=None,
                 tunnels=[],
                 ui_ready=False,
                 ui_error=None,
@@ -343,6 +502,7 @@ def handle_device_lines(lines):
                 status="offline",
                 serial=offline,
                 battery=None,
+                brightness=None,
                 tunnels=[],
                 ui_ready=False,
                 ui_error=None,
@@ -354,6 +514,7 @@ def handle_device_lines(lines):
             status="disconnected",
             serial=None,
             battery=None,
+            brightness=None,
             tunnels=[],
             ui_ready=False,
             ui_error=None,
@@ -390,12 +551,15 @@ def track_devices_loop():
 
 def telemetry_and_health_loop():
     """Refreshes QuestNav Web UI readiness, IP override config, battery, and tunnels in the background."""
+    global connect_presets_applied
     last_telemetry = 0.0
     while True:
         try:
             snap = get_state_snapshot()
             if snap["status"] == "connected" and snap["serial"]:
                 serial = snap["serial"]
+                if not connect_presets_applied:
+                    apply_connect_display(serial)
                 verify_and_configure_ip(serial)
                 now = time.monotonic()
                 if (now - last_telemetry) >= 5.0:
@@ -403,6 +567,7 @@ def telemetry_and_health_loop():
                     last_telemetry = now
             else:
                 last_telemetry = 0.0
+                connect_presets_applied = False
         except Exception as exc:
             update_state(last_event=f"Telemetry loop error: {exc}")
         time.sleep(1.5)
@@ -748,6 +913,39 @@ main {{
 }}
 .bat-fill.low {{ background: linear-gradient(90deg, var(--danger-color), #ff6b6b); }}
 .muted {{ color: var(--text-muted); font-size: 0.85rem; }}
+.slider-row {{ flex-direction: column; align-items: stretch; gap: 0.5rem; }}
+.slider-head {{ display: flex; justify-content: space-between; align-items: center; }}
+input[type="range"] {{
+  width: 100%; height: 8px; background: var(--bg-color);
+  border: 2px solid var(--border-color); border-radius: 6px;
+  outline: none; -webkit-appearance: none; appearance: none; cursor: pointer;
+}}
+input[type="range"]:disabled {{ opacity: 0.45; cursor: not-allowed; }}
+input[type="range"]::-webkit-slider-thumb {{
+  -webkit-appearance: none; appearance: none; width: 18px; height: 18px;
+  border-radius: 50%; background: var(--primary-color);
+  border: 2px solid var(--bg-color); box-shadow: 0 2px 5px rgba(0,0,0,0.25);
+}}
+input[type="range"]::-moz-range-thumb {{
+  width: 18px; height: 18px; border-radius: 50%; background: var(--primary-color);
+  border: 2px solid var(--bg-color); box-shadow: 0 2px 5px rgba(0,0,0,0.25);
+}}
+.check-label {{
+  display: flex; align-items: center; gap: 0.6rem; cursor: pointer;
+  font-weight: 500; font-size: 0.875rem; color: var(--text-primary); width: 100%;
+}}
+input[type="checkbox"] {{
+  width: 1.15rem; height: 1.15rem; cursor: pointer; flex-shrink: 0;
+  -webkit-appearance: none; appearance: none; position: relative;
+  border: 2px solid var(--border-color); border-radius: 4px; background: var(--bg-color);
+  transition: background 0.15s, border-color 0.15s;
+}}
+input[type="checkbox"]:checked {{ background: var(--primary-color); border-color: var(--primary-color); }}
+input[type="checkbox"]:checked::after {{
+  content: ''; position: absolute; left: 50%; top: 50%;
+  width: 4px; height: 8px; border: solid #fff; border-width: 0 2px 2px 0;
+  transform: translate(-50%, -60%) rotate(45deg);
+}}
 footer {{
   background: var(--header-bg); border-top: 1px solid var(--border-color);
   padding: 0.9rem 1.5rem; font-size: 0.8rem; color: var(--text-secondary); text-align: center;
@@ -793,10 +991,29 @@ footer {{
     </section>
 
     <section class="card">
-      <h3>Active ADB Tunnels</h3>
-      <div id="tunnels" class="items"><div class="row"><span class="muted">No active tunnels</span></div></div>
+      <h3>Display</h3>
+      <div class="items">
+        <div class="row slider-row">
+          <div class="slider-head">
+            <span class="label">Brightness</span>
+            <span id="bright-val" class="val mono">--</span>
+          </div>
+          <input id="bright-slider" type="range" min="0" max="100" step="1" value="50" disabled />
+        </div>
+        <div class="row">
+          <label class="check-label">
+            <input id="zero-on-connect" type="checkbox" />
+            <span>Set brightness to 0% on connect</span>
+          </label>
+        </div>
+      </div>
     </section>
   </div>
+
+  <section class="card">
+    <h3>Active ADB Tunnels</h3>
+    <div id="tunnels" class="items"><div class="row"><span class="muted">No active tunnels</span></div></div>
+  </section>
 </main>
 
 <footer>
@@ -832,6 +1049,59 @@ const host = location.hostname.includes(':') && !location.hostname.startsWith('[
   : location.hostname;
 const qlink = document.getElementById('qlink');
 qlink.href = 'http://' + host + ':{PUBLIC_QUEST_PORT}/';
+
+const brightSlider = document.getElementById('bright-slider');
+const brightVal = document.getElementById('bright-val');
+const zeroCheck = document.getElementById('zero-on-connect');
+let draggingBrightness = false;
+let savingSettings = false;
+
+window.addEventListener('pointerup', () => {{
+  draggingBrightness = false;
+}});
+window.addEventListener('pointercancel', () => {{
+  draggingBrightness = false;
+}});
+
+brightSlider.addEventListener('pointerdown', () => {{ draggingBrightness = true; }});
+brightSlider.addEventListener('input', () => {{
+  draggingBrightness = true;
+  brightVal.textContent = brightSlider.value + '%';
+}});
+brightSlider.addEventListener('change', async () => {{
+  draggingBrightness = false;
+  const pct = Number(brightSlider.value);
+  brightVal.textContent = pct + '%';
+  try {{
+    const r = await fetch('/api/brightness', {{
+      method: 'POST',
+      headers: {{ 'Content-Type': 'application/json' }},
+      body: JSON.stringify({{ brightness: pct }})
+    }});
+    if (r.ok) render(await r.json());
+  }} catch (_) {{}}
+}});
+
+async function updateSetting(payload) {{
+  savingSettings = true;
+  try {{
+    const r = await fetch('/api/settings', {{
+      method: 'POST',
+      headers: {{ 'Content-Type': 'application/json' }},
+      body: JSON.stringify(payload)
+    }});
+    if (r.ok) {{
+      const snap = await r.json();
+      savingSettings = false;
+      render(snap);
+      return;
+    }}
+  }} catch (_) {{}}
+  savingSettings = false;
+  await poll();
+}}
+
+zeroCheck.addEventListener('change', () => updateSetting({{ zero_brightness_on_connect: zeroCheck.checked }}));
 
 function render(d) {{
   const pill = document.getElementById('pill');
@@ -892,6 +1162,24 @@ function render(d) {{
     batNa.classList.remove('hidden');
   }}
 
+  if (!savingSettings) {{
+    if (typeof d.zero_brightness_on_connect === 'boolean') {{
+      zeroCheck.checked = d.zero_brightness_on_connect;
+    }}
+  }}
+
+  const isConnected = d.status === 'connected';
+  brightSlider.disabled = !isConnected;
+  if (!draggingBrightness) {{
+    if (isConnected && typeof d.brightness === 'number') {{
+      const bpct = Math.max(0, Math.min(100, d.brightness));
+      brightSlider.value = String(bpct);
+      brightVal.textContent = bpct + '%';
+    }} else {{
+      brightVal.textContent = '--';
+    }}
+  }}
+
   const tunnelsEl = document.getElementById('tunnels');
   tunnelsEl.innerHTML = '';
   const list = Array.isArray(d.tunnels) ? d.tunnels : [];
@@ -949,17 +1237,87 @@ class StatusHandler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _send_json(self, code, payload):
+        body = json.dumps(payload).encode("utf-8")
+        self._send_bytes(code, "application/json", body, {"Cache-Control": "no-store"})
+
+    def _read_json_body(self, max_bytes=4096):
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            return None
+        if length <= 0 or length > max_bytes:
+            return None
+        try:
+            raw = self.rfile.read(length)
+            data = json.loads(raw.decode("utf-8-sig"))
+            return data if isinstance(data, dict) else None
+        except Exception:
+            return None
+
     def do_GET(self):
         path = urllib.parse.urlsplit(self.path).path
         if path == "/api/status":
-            body = json.dumps(get_state_snapshot()).encode("utf-8")
-            self._send_bytes(200, "application/json", body, {"Cache-Control": "no-store"})
+            self._send_json(200, get_state_snapshot())
         elif path in ("/", "/index.html"):
-            self._send_bytes(200, "text/html; charset=utf-8", STATUS_PAGE_HTML)
+            self._send_bytes(200, "text/html; charset=utf-8", STATUS_PAGE_HTML, {"Cache-Control": "no-store"})
         elif path in STATIC_SVGS and STATIC_SVGS[path] is not None:
             self._send_bytes(200, "image/svg+xml", STATIC_SVGS[path], {"Cache-Control": "public, max-age=3600"})
         else:
             self._send_bytes(404, "text/plain; charset=utf-8", b"Not Found")
+
+    def do_POST(self):
+        path = urllib.parse.urlsplit(self.path).path
+        body = self._read_json_body()
+        if body is None:
+            self._send_json(400, {"success": False, "message": "Invalid JSON body"})
+            return
+
+        if path == "/api/brightness":
+            val = body.get("brightness")
+            if isinstance(val, bool) or not isinstance(val, (int, float)) or val < 0 or val > 100:
+                self._send_json(400, {"success": False, "message": "brightness must be 0..100"})
+                return
+            snap = get_state_snapshot()
+            if snap["status"] != "connected" or not snap["serial"]:
+                self._send_json(409, {"success": False, "message": "Quest not connected"})
+                return
+            pct = int(round(val))
+            ok, err = set_quest_brightness(snap["serial"], pct)
+            if not ok:
+                self._send_json(500, {"success": False, "message": err})
+                return
+            with state_lock:
+                if state["serial"] == snap["serial"]:
+                    state["brightness"] = pct
+                    state["last_event"] = f"Set brightness to {pct}%"
+            self._send_json(200, {"success": True, **get_state_snapshot()})
+        elif path == "/api/settings":
+            if "zero_brightness_on_connect" not in body or not isinstance(body["zero_brightness_on_connect"], bool):
+                self._send_json(400, {"success": False, "message": "zero_brightness_on_connect must be boolean"})
+                return
+            enabled = body["zero_brightness_on_connect"]
+            with state_lock:
+                state["zero_brightness_on_connect"] = enabled
+                state["last_event"] = (
+                    "Enabled 0% brightness on connect" if enabled else "Disabled 0% brightness on connect"
+                )
+                persisted = {"zero_brightness_on_connect": enabled}
+                connected_serial = state["serial"] if state["status"] == "connected" else None
+            save_bridge_config(persisted)
+
+            if connected_serial and enabled:
+                ok, err = set_quest_brightness(connected_serial, 0)
+                with state_lock:
+                    if state["serial"] == connected_serial:
+                        if ok:
+                            state["brightness"] = 0
+                        else:
+                            state["last_event"] = f"Setting saved, apply failed (brightness: {err})"
+
+            self._send_json(200, {"success": True, **get_state_snapshot()})
+        else:
+            self._send_json(404, {"success": False, "message": "Not Found"})
 
     def log_message(self, format, *args):
         return

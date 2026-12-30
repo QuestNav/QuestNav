@@ -19,6 +19,29 @@ namespace QuestNav.QuestNav.AprilTag
         public Field2d Field { get; set; }
 
         /// <summary>
+        /// The WPILib 2027 name for <c>tags</c>. Those files put the origin at the field center.
+        /// </summary>
+        [JsonProperty("field-tags")]
+        private List<AprilTagFieldEntry> FieldTags
+        {
+            set => Tags = value;
+        }
+
+        /// <summary>
+        /// The WPILib 2027 name for <c>field</c>
+        /// </summary>
+        [JsonProperty("field-dimensions")]
+        private Field2d FieldDimensions
+        {
+            set
+            {
+                Field = value;
+                if (Field != null)
+                    Field.IsCenterOrigin = true;
+            }
+        }
+
+        /// <summary>
         /// O(1) lookup of tag IDs known to the loaded layout. Rebuilt every successful
         /// load (<see cref="TryLoadFrom"/>). The detection pipeline calls
         /// <see cref="ContainsId"/> on every detected tag to drop false-positive IDs

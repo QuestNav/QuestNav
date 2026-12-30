@@ -129,7 +129,7 @@ message ProtobufQuestNavFrameData {
    * to get the robot's position.
    * 
    * Coordinate System Details:
-   * - X: Forward direction (towards opposing alliance)
+   * - X: Along the field length (towards the red alliance wall, or the blue one for WPILib 2027)
    * - Y: Left direction (when facing forward)
    * - Z: Up direction
    * - Yaw (Z): Counter-clockwise (right-handed) rotation around the Z axis

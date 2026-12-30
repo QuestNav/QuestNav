@@ -6,13 +6,13 @@ import TabItem from '@theme/TabItem';
 import CodeBlock from '@theme/CodeBlock';
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 
-export const VendorDepUrl = () => {
+export const useVendorDepUrl = (year) => {
     const {siteConfig} = useDocusaurusContext();
-    return siteConfig.customFields.questnavLib2026JsonUrl;
+    return siteConfig.customFields[`questnavLib${year}JsonUrl`];
 };
 
-export const VendorDepCodeBlock = () => {
-    const url = VendorDepUrl();
+export const VendorDepCodeBlock = ({year}) => {
+    const url = useVendorDepUrl(year);
     return <CodeBlock>{url}</CodeBlock>;
 };
 
@@ -60,6 +60,12 @@ See [Headset Setup](./device-setup) for the full procedure.
 
 Visit [setup.questnav.gg](https://setup.questnav.gg/) and connect your Quest via USB. The setup page automatically applies all required settings (Wi-Fi, Bluetooth, Guardian, power options, etc.) and installs both the QuestNav app and the [QuestNav KeepAwake](https://github.com/QuestNav/QuestNavKeepAwake) companion app, which prevents the headset from sleeping during operation.
 
+:::warning Upgrading from a version before `2027-1.0.0-beta`
+Newer versions are signed with a new permanent key, so Android can't install them over the old app. Uninstall the old QuestNav app first. This erases its settings and custom field layouts.
+
+To keep your settings, click **Download Database** in the **Settings** tab of the web interface before you uninstall, and save the JSON files of any custom field layouts. After installing the new app, add the layouts again, then use **Upload Database** and restart the app.
+:::
+
 ### 4. Set your team number
 
 1. Launch QuestNav on the headset (Apps > Unknown Sources > QuestNav)
@@ -92,11 +98,18 @@ See [Wiring](./wiring) for cable selection, power details, and the trade-offs be
 
 The QuestNav app is the same for every robot, but QuestNavLib comes in a 2026 and a 2027 line, matching your WPILib year.
 
-**2026 robot (roboRIO, WPILib 2026):** in VS Code, press `Ctrl+Shift+P` (`Cmd+Shift+P` on macOS), select **WPILib: Manage Vendor Libraries > Install new libraries (online)**, and paste:
+In VS Code, press `Ctrl+Shift+P` (`Cmd+Shift+P` on macOS), select **WPILib: Manage Vendor Libraries > Install new libraries (online)**, and paste the URL for your robot.
 
-<VendorDepCodeBlock />
+**2026 robot (roboRIO, WPILib 2026):**
 
-**2027 robot (SystemCore, WPILib 2027):** use the `questnavlib.json` from a 2027 release; see [SystemCore and WPILib 2027](./14-systemcore-2027.md).
+<VendorDepCodeBlock year={2026} />
+
+**2027 robot (SystemCore, WPILib 2027):**
+
+<VendorDepCodeBlock year={2027} />
+
+On a 2027 robot, also select a **center origin** field layout in the app, because WPILib 2027 moved the field origin; see
+[Field Origin](./14-systemcore-2027.md#field-origin).
 
 See [Robot Code Setup](./8-robot-code.mdx) for command-line and manual installation methods.
 
@@ -202,8 +215,8 @@ The [QuestNav Robot Sim Example](https://github.com/juchong/QuestNav-Robot-Sim-E
 3. Look for the `QuestNav` table in NetworkTables and check that `QuestNav/frameData` is updating
 4. Check `isTracking` inside `frameData`, or log `questNav.isConnected()` and `questNav.isTracking()` from robot code
 
-On a 2026 robot the dashboard may not decode `frameData`; use the robot code values instead (see
-[SystemCore and WPILib 2027](./14-systemcore-2027.md#dashboards-on-2026-robots)).
+On a 2026 or 2027 robot the dashboard may not decode `frameData`; use the robot code values instead (see
+[SystemCore and WPILib 2027](./14-systemcore-2027.md#dashboards-and-the-geometry-schema)).
 
 ---
 
@@ -217,6 +230,7 @@ Print this checklist and verify each item before every match.
 - [ ] Spare Ethernet cable and adapter are packed
 - [ ] QuestNav app is the latest version
 - [ ] Robot code uses the QuestNavLib line for your WPILib year (2026 or 2027) and no version warning you don't expect
+- [ ] The field layout matches the field and your WPILib year (a `center origin` layout for WPILib 2027)
 
 ### Pre-Match (in the Pits)
 - [ ] QuestNav app is running on the headset

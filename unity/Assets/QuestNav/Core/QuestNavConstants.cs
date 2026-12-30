@@ -294,11 +294,16 @@ namespace QuestNav.Core
             ///
             /// Add a new entry here whenever a new field layout JSON is added to the
             /// StreamingAssets directory.
+            ///
+            /// The "center-origin" files are WPILib 2027's versions of the same fields, for
+            /// robot code that uses its field coordinates (origin at the field center).
             /// </summary>
             public static readonly string[] BUNDLED_FIELD_LAYOUTS =
             {
                 "2026-rebuilt-welded.json",
+                "2026-rebuilt-welded-center-origin.json",
                 "2025-reefscape-welded.json",
+                "2025-reefscape-welded-center-origin.json",
             };
 
             /// <summary>
@@ -314,7 +319,7 @@ namespace QuestNav.Core
             /// <see cref="BUNDLED_FIELD_LAYOUTS"/> assumes it.
             ///
             /// This cannot be read from the layout file: the WPILib field-layout JSON
-            /// schema carries only <c>tags</c> and <c>field</c>, no tag size. A practice
+            /// schema carries only the tags and the field size, no tag size. A practice
             /// field printed with different-sized tags requires constructing
             /// <c>AprilTagFieldLayout</c> with an explicit size instead - the value feeds
             /// <c>GetTagCorners</c> and therefore the PnP solve, so a wrong size scales

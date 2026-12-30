@@ -17,6 +17,10 @@ updates:
       - "/docs"
     schedule:
       interval: "monthly"
+    ignore:
+      # vue-tsc can't load TypeScript 7 yet, so the web UI's type-check stays on 5.x
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
     groups:
       all-dependencies:
         patterns:

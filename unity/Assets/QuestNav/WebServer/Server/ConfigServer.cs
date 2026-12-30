@@ -564,6 +564,7 @@ namespace QuestNav.WebServer.Server
                     fieldLayoutFile = await configManager.GetAprilTagFieldLayoutFileAsync(),
                     confidencePreset = await configManager.GetAprilTagConfidencePresetAsync(),
                     noiseScale = await configManager.GetAprilTagNoiseScaleAsync(),
+                    detectorBackend = (int)await configManager.GetAprilTagDetectorBackendAsync(),
                 },
                 enableDebugLogging = await configManager.GetEnableDebugLoggingAsync(),
                 timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
@@ -747,6 +748,25 @@ namespace QuestNav.WebServer.Server
                         return;
                     }
 
+                    if (
+                        atm.detectorBackend.HasValue
+                        && !Enum.IsDefined(typeof(TagDetectorBackend), atm.detectorBackend.Value)
+                    )
+                    {
+                        context.Response.StatusCode = 400;
+                        await SendJsonResponse(
+                            context,
+                            new SimpleResponse
+                            {
+                                success = false,
+                                message =
+                                    $"detectorBackend={atm.detectorBackend.Value} is not supported. "
+                                    + "Allowed: 0 (libapriltag), 1 (NAPA).",
+                            }
+                        );
+                        return;
+                    }
+
                     await configManager.SetAprilTagDetectorModeAsnyc(
                         new AprilTagDetectorMode(
                             (AprilTagDetectorMode.DetectionMode)atm.mode,
@@ -827,6 +847,13 @@ namespace QuestNav.WebServer.Server
                             return;
                         }
                         await configManager.SetAprilTagNoiseScaleAsync(n);
+                    }
+
+                    if (atm.detectorBackend.HasValue)
+                    {
+                        await configManager.SetAprilTagDetectorBackendAsync(
+                            (TagDetectorBackend)atm.detectorBackend.Value
+                        );
                     }
                 }
                 if (request.EnableAprilTagDetector.HasValue)
@@ -1182,41 +1209,13 @@ namespace QuestNav.WebServer.Server
             string bundledDir = FileManager.GetStaticFilesPath("apriltag/fieldlayouts");
             foreach (var fileName in QuestNavConstants.AprilTag.BUNDLED_FIELD_LAYOUTS)
             {
-                int tagCount = 0;
-                try
-                {
-#if UNITY_ANDROID && !UNITY_EDITOR
-                    // Bundled JSONs live inside the APK; extract them on demand so we can
-                    // count tags. Subsequent loads are no-ops because the file already
-                    // exists in persistent storage.
-                    await FileManager.ExtractAndroidFileAsync(
-                        fileName,
-                        "apriltag/fieldlayouts",
-                        bundledDir
-                    );
-#else
-                    await Task.CompletedTask;
-#endif
-                    string filePath = Path.Combine(bundledDir, fileName);
-                    if (File.Exists(filePath))
-                    {
-                        tagCount = CountTagsInLayoutFile(filePath);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    QueuedLogger.LogWarning(
-                        $"Could not introspect bundled field layout '{fileName}': {ex.Message}"
-                    );
-                }
-
                 entries.Add(
                     new AprilTagFieldLayoutEntry
                     {
                         fileName = fileName,
                         displayName = MakeFieldLayoutDisplayName(fileName),
                         source = "bundled",
-                        tagCount = tagCount,
+                        tagCount = CountTagsInLayoutFile(Path.Combine(bundledDir, fileName)),
                     }
                 );
             }
@@ -1363,7 +1362,7 @@ namespace QuestNav.WebServer.Server
         /// one tag, finite translations, and no duplicate IDs. Returns the deserialized
         /// layout (and tagCount) on success.
         /// </summary>
-        private static bool TryValidateFieldLayoutJson(
+        internal static bool TryValidateFieldLayoutJson(
             string json,
             out int tagCount,
             out string error
@@ -1383,7 +1382,9 @@ namespace QuestNav.WebServer.Server
             }
             if (parsed == null || parsed.Tags == null || parsed.Tags.Count == 0)
             {
-                error = "Layout must contain at least one tag in the 'tags' array.";
+                error =
+                    "Layout must contain at least one tag in the 'tags' array "
+                    + "('field-tags' in WPILib 2027 files).";
                 return false;
             }
             var seenIds = new HashSet<int>();
@@ -1965,6 +1966,8 @@ namespace QuestNav.WebServer.Server
                     atParts.Add($"confidencePreset={a.confidencePreset.Value}");
                 if (a.noiseScale.HasValue)
                     atParts.Add($"noiseScale={a.noiseScale.Value:F2}");
+                if (a.detectorBackend.HasValue)
+                    atParts.Add($"detectorBackend={a.detectorBackend.Value}");
                 parts.Add($"aprilTagDetectorMode={{{string.Join(",", atParts)}}}");
             }
             if (request.EnableDebugLogging.HasValue)

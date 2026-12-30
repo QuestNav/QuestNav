@@ -7,6 +7,9 @@ import type * as Preset from '@docusaurus/preset-classic';
 // Newest QuestNavLib release for 2026 (roboRIO) robots. Update it when a new 2026 lib is published.
 const questnavLib2026Version = '2026-3.0.0-beta';
 
+// Newest QuestNavLib release for 2027 (SystemCore) robots. Update it when a new 2027 lib is published.
+const questnavLib2027Version = '2027-1.0.0-beta';
+
 // Releases CI published to /snapshots before it typed versions without a suffix as releases
 const plainReleasesInSnapshots = ['2026-1.0.0', '2026-2.1.0', '2026-2.2.0'];
 
@@ -56,6 +59,8 @@ const config: Config = {
     }),
     questnavLib2026Version,
     questnavLib2026JsonUrl: questnavLibJsonUrl(questnavLib2026Version),
+    questnavLib2027Version,
+    questnavLib2027JsonUrl: questnavLibJsonUrl(questnavLib2027Version),
   },
 
   plugins: [

@@ -67,6 +67,13 @@ namespace QuestNav.WebServer
         /// Nullable: a missing field means "leave alone".
         /// </summary>
         public double? noiseScale;
+
+        /// <summary>
+        /// Tag detector backend: 0 = libapriltag, 1 = NAPA. Takes effect immediately while the
+        /// detector runs, otherwise when it is next enabled (no restart required).
+        /// Nullable: a missing field means "leave alone".
+        /// </summary>
+        public int? detectorBackend;
     }
 
     /// <summary>

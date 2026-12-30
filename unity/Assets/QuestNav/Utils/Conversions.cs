@@ -35,11 +35,11 @@ namespace QuestNav.Utils
         ///         <description>Unity World Coordinates</description>
         ///     </listheader>
         ///     <item>
-        ///         <term>Origin: Blue alliance wall</term>
+        ///         <term>Origin: That of the selected field layout</term>
         ///         <description>Origin: Arbitrary (set by VR tracking)</description>
         ///     </item>
         ///     <item>
-        ///         <term>X-axis: Points toward red</term>
+        ///         <term>X-axis: Points along the field length (forward)</term>
         ///         <description>X-axis: Points right</description>
         ///     </item>
         ///     <item>
@@ -86,7 +86,7 @@ namespace QuestNav.Utils
         public static (Vector3 position, Quaternion rotation) FrcToUnity3d(Pose3d targetPose3d)
         {
             // Convert 3D field position to 3D Unity position
-            // FRC field is measured in meters with origin at blue alliance wall
+            // FRC field is measured in meters from the origin of the selected field layout
             Vector3 unityPosition = new Vector3(
                 (float)-targetPose3d.Y, // FRC Y (left) → Unity -X (convert left to right-handed)
                 (float)targetPose3d.Z, // FRC Z (up) → Unity Y (up)
@@ -121,11 +121,11 @@ namespace QuestNav.Utils
         ///     </listheader>
         ///     <item>
         ///         <term>Origin: Arbitrary (set by VR tracking)</term>
-        ///         <description>Origin: Blue alliance wall</description>
+        ///         <description>Origin: That of the selected field layout</description>
         ///     </item>
         ///     <item>
         ///         <term>X-axis: Points right</term>
-        ///         <description>X-axis: Points toward red alliance (forward)</description>
+        ///         <description>X-axis: Points along the field length (forward)</description>
         ///     </item>
         ///     <item>
         ///         <term>Y-axis: Points up</term>

@@ -17,6 +17,7 @@ using QuestNav.QuestNav.Geometry;
 using QuestNav.Utils;
 using QuestNav.WebServer.Server;
 using UnityEngine;
+using TagDetectorBackend = QuestNav.Config.Config.TagDetectorBackend;
 
 namespace QuestNav.WebServer
 {
@@ -43,7 +44,13 @@ namespace QuestNav.WebServer
         /// <summary>
         /// Periodic update method. Called from QuestNav.SlowUpdate() at 3Hz.
         /// </summary>
-        void Periodic(Pose3d pose, bool isTracking, int trackingLostEvents);
+        /// <param name="runningTagDetector">Tag detector backend running, or null while off</param>
+        void Periodic(
+            Pose3d pose,
+            bool isTracking,
+            int trackingLostEvents,
+            TagDetectorBackend? runningTagDetector
+        );
 
         /// <summary>
         /// Stops the web server and cleans up resources.
@@ -210,7 +217,12 @@ namespace QuestNav.WebServer
         #endregion
 
         #region Periodic
-        public void Periodic(Pose3d pose, bool isTracking, int trackingLostEvents)
+        public void Periodic(
+            Pose3d pose,
+            bool isTracking,
+            int trackingLostEvents,
+            TagDetectorBackend? runningTagDetector
+        )
         {
             string ipAddress = GetLocalIPAddress();
             float currentFps = 1f / Time.deltaTime;
@@ -244,6 +256,7 @@ namespace QuestNav.WebServer
                 streaming ? frameSource.MaxFrameRate : null,
                 streaming ? frameSource.CompressionQuality : null
             );
+            statusProvider?.UpdateTagDetectorStatus(runningTagDetector);
 
             BaseUrl = $"http://{ipAddress}:{QuestNavConstants.WebServer.SERVER_PORT}";
         }
@@ -322,6 +335,7 @@ namespace QuestNav.WebServer
 
 #if UNITY_ANDROID && !UNITY_EDITOR
             await ExtractAndroidUIFilesAsync(staticPath);
+            await ExtractAndroidFieldLayoutsAsync();
 #else
             EnsureStaticFilesExist(staticPath);
             await Task.CompletedTask;
@@ -374,6 +388,23 @@ namespace QuestNav.WebServer
             await FileManager.ExtractAndroidFileAsync("logo-dark.svg", "ui", targetPath);
 
             QueuedLogger.Log("UI extraction complete");
+        }
+
+        /// <summary>
+        /// Extracts the bundled field layouts so the layout list can count their tags. Request
+        /// handlers can't do it themselves: UnityWebRequest only works on the main thread.
+        /// </summary>
+        private static async Task ExtractAndroidFieldLayoutsAsync()
+        {
+            string targetPath = FileManager.GetStaticFilesPath("apriltag/fieldlayouts");
+            foreach (var fileName in QuestNavConstants.AprilTag.BUNDLED_FIELD_LAYOUTS)
+            {
+                await FileManager.ExtractAndroidFileAsync(
+                    fileName,
+                    "apriltag/fieldlayouts",
+                    targetPath
+                );
+            }
         }
 #endif
 

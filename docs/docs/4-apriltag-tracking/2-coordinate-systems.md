@@ -10,17 +10,24 @@ QuestNav operates across three coordinate systems. Understanding these is essent
 
 | System | X | Y | Z | Rotation | Handedness |
 |--------|---|---|---|----------|------------|
-| **FRC Field** | Forward (toward red alliance) | Left | Up | Counter-clockwise positive | Right-handed |
+| **FRC Field** | Along the field length (direction depends on the WPILib year) | Left | Up | Counter-clockwise positive | Right-handed |
 | **Unity World** | Right | Up | Forward | Clockwise positive | Left-handed |
 | **Computer Vision** | Right | Down | Forward | — | Right-handed |
 
 ### FRC Field Coordinates
 
-The standard coordinate system used by WPILib and FRC robot code. The origin is at the **blue alliance driver station corner** of the field.
+The standard coordinate system used by WPILib and FRC robot code. Its origin changed in WPILib 2027:
 
-- **X** runs along the field length toward the red alliance wall
-- **Y** runs across the field width toward the left (from the blue driver station perspective)
-- **Z** points up
+| | WPILib 2026 and earlier | WPILib 2027 |
+|---|---|---|
+| **Origin** | Blue alliance driver station corner | Center of the field, on the floor |
+| **X** | Toward the red alliance wall | Toward the blue alliance wall |
+| **Y** | Left when facing +X | Left when facing +X |
+| **Z** | Up | Up |
+| **Zero heading** | Facing the red alliance wall | Facing the blue alliance wall |
+
+The loaded field layout decides which one QuestNav uses, so pick the layout that matches your robot code. See
+[Choosing a Layout](./5-field-layout-and-native-interop.md#choosing-a-layout).
 
 This is the coordinate system used by the field layout JSON, all internal geometry (`Pose3d`, `Translation3d`, etc.), the Kalman filter state, and the data published over NetworkTables.
 
@@ -128,4 +135,4 @@ Without this correction, the headset's movement appears rotated (often by 90 deg
 
 - `CvToFrc` returns FRC-space values stored in Unity types (`Vector3`, `UnityEngine.Quaternion`). These are **not** Unity world coordinates — they represent FRC field positions using Unity as a math container.
 - The output heading published over NetworkTables is the VIO rotation with the yaw offset applied extrinsically: `correctedRotation = latestVioRotation.RotateBy(Rotation3d(0, 0, yawOffset))`.
-- The field layout JSON stores all tag positions in FRC coordinates with the origin at the blue alliance corner. Verify your visualization tool uses the same convention.
+- The field layout JSON stores all tag positions in FRC coordinates, with the origin at the blue alliance corner or, in the `-center-origin` layouts, at the center of the field. Verify your visualization tool uses the same convention.

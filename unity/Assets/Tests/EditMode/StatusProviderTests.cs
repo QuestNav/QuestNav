@@ -1,5 +1,6 @@
 using NUnit.Framework;
 using QuestNav.WebServer;
+using TagDetectorBackend = QuestNav.Config.Config.TagDetectorBackend;
 
 namespace QuestNav.Tests
 {
@@ -25,6 +26,22 @@ namespace QuestNav.Tests
             provider.UpdateStreamStatus(null, null);
             Assert.IsNull(StatusField(provider, "passthroughStreamFramerate"));
             Assert.IsNull(StatusField(provider, "passthroughStreamQuality"));
+        }
+
+        [Test]
+        public void ReportsRunningTagDetector()
+        {
+            var provider = new StatusProvider();
+            Assert.IsNull(StatusField(provider, "runningTagDetectorBackend"));
+
+            // Same numbers as the config's detectorBackend, so the web UI can compare them
+            provider.UpdateTagDetectorStatus(TagDetectorBackend.NAPA);
+            Assert.AreEqual(1, StatusField(provider, "runningTagDetectorBackend"));
+            provider.UpdateTagDetectorStatus(TagDetectorBackend.APRILTAG);
+            Assert.AreEqual(0, StatusField(provider, "runningTagDetectorBackend"));
+
+            provider.UpdateTagDetectorStatus(null);
+            Assert.IsNull(StatusField(provider, "runningTagDetectorBackend"));
         }
     }
 }

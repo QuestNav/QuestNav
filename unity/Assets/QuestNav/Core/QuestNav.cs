@@ -503,7 +503,8 @@ namespace QuestNav.Core
                 webServerManager?.Periodic(
                     vioAprilTagPoseEstimator.EstimatedPose,
                     currentlyTracking,
-                    trackingLostEvents
+                    trackingLostEvents,
+                    aprilTagManager?.RunningDetectorBackend
                 );
 
                 // Update the list of video streams

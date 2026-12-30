@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using NUnit.Framework;
 using QuestNav.Native.AprilTag;
+using QuestNav.Native.Napa;
 using QuestNav.Native.NTCore;
 using QuestNav.QuestNav.Native.PoseLib;
 
@@ -123,6 +124,21 @@ namespace QuestNav.Tests
         public unsafe void PoseLibCameraPoseMatchesNative()
         {
             Assert.AreEqual(56, sizeof(PoseLibNatives.PoseLibCameraPoseNative));
+        }
+
+        // napa_params is also checked against napa_params_size() at runtime
+        [Test]
+        public unsafe void NapaParamsMatchesNative()
+        {
+            Assert.AreEqual(24, sizeof(NapaParamsNative));
+        }
+
+        [Test]
+        public unsafe void NapaDetectionMatchesNative()
+        {
+            var detection = default(NapaDetectionNative);
+            Assert.AreEqual(80, sizeof(NapaDetectionNative));
+            Assert.AreEqual(0x10, (byte*)detection.corners - (byte*)&detection);
         }
     }
 }

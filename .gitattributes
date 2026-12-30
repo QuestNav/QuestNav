@@ -9,3 +9,4 @@ unity/Assets/Plugins/ntcore/**/*.dll filter=lfs diff=lfs merge=lfs -text
 unity/Assets/Plugins/napa/**/*.so filter=lfs diff=lfs merge=lfs -text
 unity/Assets/Plugins/napa/**/*.dll filter=lfs diff=lfs merge=lfs -text
 *.bin binary
+**/NavLink/bin/adb binary
